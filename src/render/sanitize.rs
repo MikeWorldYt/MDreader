@@ -5,7 +5,8 @@ use std::collections::HashSet;
 
 use ammonia::Builder;
 
-use super::nesting;
+use super::{links, nesting};
+use crate::document::local_path::Folder;
 
 /// Exactly what the Markdown parser writes for task lists. Any other `<input>` is removed.
 const CHECKBOXES: &[&str] = &[
@@ -32,13 +33,18 @@ const CLASSES: &[(&str, &[&str])] = &[
     ("sup", &["footnote-reference"]),
 ];
 
+/// Local images are looked for in `folder`, the folder of the document.
 /// Returns `None` when the HTML is nested too deeply to be parsed in reasonable time.
-pub fn clean(html: &str) -> Option<String> {
+pub fn clean(html: &str, folder: Option<Folder>) -> Option<String> {
     let tags = document_tags();
     let balanced = nesting::balance(html, |name, source| {
         tags.contains(name) || CHECKBOXES.contains(&source)
     })?;
-    Some(builder().clean(&balanced).to_string())
+    let mut builder = builder();
+    builder.attribute_filter(move |_, attribute, value| {
+        links::rewrite(folder.as_ref(), attribute, value)
+    });
+    Some(builder.clean(&balanced).to_string())
 }
 
 /// Tags a document may use in raw HTML.

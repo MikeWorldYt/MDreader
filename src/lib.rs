@@ -4,5 +4,6 @@ pub mod app;
 pub mod cli;
 pub mod dialog;
 pub mod document;
+mod local_url;
 pub mod render;
 pub mod view;

@@ -3,11 +3,12 @@
 
 mod encoding;
 mod load;
+pub mod local_path;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-pub use load::load;
+pub use load::{load, read};
 
 #[derive(Debug)]
 pub struct Document {
@@ -27,6 +28,10 @@ impl Document {
 
     pub fn add_notice(&mut self, notice: Notice) {
         self.notices.push(notice);
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     pub fn name(&self) -> String {

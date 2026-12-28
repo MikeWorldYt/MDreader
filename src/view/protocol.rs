@@ -9,12 +9,15 @@ use wry::http::header::{
 };
 use wry::http::{Response, StatusCode, Uri};
 
-use crate::render;
+use crate::document::local_path::{Folder, Kind, image_type};
+use crate::document::read;
+use crate::{local_url, render};
 
 pub const SCHEME: &str = "mdreader";
 
 const HOST: &str = "localhost";
 const STYLESHEET: &[u8] = include_bytes!("../../assets/style.css");
+const MAX_IMAGE_SIZE: u64 = 50 * 1024 * 1024;
 const POLICY: &str = "default-src 'none'; img-src 'self'; style-src 'self'; \
     style-src-attr 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -30,8 +33,19 @@ pub fn respond(uri: &Uri, current: Option<&Path>) -> Response<Cow<'static, [u8]>
             response(StatusCode::OK, "text/html; charset=utf-8", page.into())
         }
         "/style.css" => response(StatusCode::OK, "text/css; charset=utf-8", STYLESHEET.into()),
+        local_url::IMAGE => current
+            .and_then(|document| image(document, uri.query()))
+            .unwrap_or_else(not_found),
         _ => not_found(),
     }
+}
+
+/// Checks the path again, because the request may not come from a link that `render` wrote.
+fn image(document: &Path, query: Option<&str>) -> Option<Response<Cow<'static, [u8]>>> {
+    let path = Folder::of(document)?.find(&local_url::read(query)?, Kind::Image)?;
+    let content_type = image_type(&path)?;
+    let bytes = read(&path, MAX_IMAGE_SIZE).ok()?;
+    Some(response(StatusCode::OK, content_type, bytes.into()))
 }
 
 fn not_found() -> Response<Cow<'static, [u8]>> {

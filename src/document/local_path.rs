@@ -1,0 +1,150 @@
+//! Finds the local files a document names. The names are untrusted: opening a network or
+//! device path is harmful in itself, so names are checked before the disk is touched.
+
+use std::ffi::OsString;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::path::{Component, Path, PathBuf};
+
+const IMAGE_TYPES: &[(&str, &str)] = &[
+    ("png", "image/png"),
+    ("jpg", "image/jpeg"),
+    ("jpeg", "image/jpeg"),
+    ("gif", "image/gif"),
+    ("webp", "image/webp"),
+    ("bmp", "image/bmp"),
+    ("ico", "image/x-icon"),
+    ("svg", "image/svg+xml"),
+];
+const NOTE_TYPES: &[&str] = &["md", "mdx"];
+/// Far above real paths. Keeps hostile names out of messages and system calls.
+const MAX_LENGTH: usize = 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Image,
+    Note,
+}
+
+/// Judges only the text of a path, without touching the disk.
+pub fn is_allowed(relative: &str, kind: Kind) -> bool {
+    let path = Path::new(relative);
+    let has_allowed_type = match kind {
+        Kind::Image => image_type(path).is_some(),
+        Kind::Note => extension(path).is_some_and(|given| NOTE_TYPES.contains(&given.as_str())),
+    };
+    has_allowed_type
+        && relative.len() <= MAX_LENGTH
+        // A colon would name a drive or a hidden data stream.
+        && !relative.contains(|c: char| c == ':' || c.is_control())
+        && path.components().all(|component| match component {
+            Component::CurDir | Component::ParentDir => true,
+            Component::Normal(name) => is_ordinary_name(&name.to_string_lossy()),
+            Component::Prefix(_) | Component::RootDir => false,
+        })
+}
+
+pub fn image_type(path: &Path) -> Option<&'static str> {
+    let given = extension(path)?;
+    let known = IMAGE_TYPES.iter().find(|(known, _)| given == *known);
+    known.map(|&(_, media_type)| media_type)
+}
+
+fn extension(path: &Path) -> Option<String> {
+    Some(path.extension()?.to_str()?.to_ascii_lowercase())
+}
+
+fn is_ordinary_name(name: &str) -> bool {
+    // Windows drops these endings, so the file opened would not be the file checked.
+    if name.ends_with(['.', ' ']) {
+        return false;
+    }
+    let stem = name.split('.').next().unwrap_or_default();
+    let stem = stem.trim_end().to_ascii_uppercase();
+    let port = stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"));
+    let is_port = port.is_some_and(|number| {
+        let mut digits = number.chars();
+        digits
+            .next()
+            .is_some_and(|c| c.is_ascii_digit() || matches!(c, '¹' | '²' | '³'))
+            && digits.next().is_none()
+    });
+    !is_port
+        && !matches!(
+            stem.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+        )
+}
+
+/// The folder of a document, where its relative paths start.
+pub struct Folder(PathBuf);
+
+impl Folder {
+    pub fn of(document: &Path) -> Option<Self> {
+        document.parent()?.canonicalize().ok().map(Self)
+    }
+
+    pub fn find(&self, relative: &str, kind: Kind) -> Option<PathBuf> {
+        if !is_allowed(relative, kind) {
+            return None;
+        }
+        let mut target = self.0.clone();
+        for component in Path::new(relative).components() {
+            match component {
+                Component::ParentDir => {
+                    target.pop();
+                }
+                Component::Normal(name) => {
+                    target.push(name);
+                    // Following a link to a network share would already contact its server.
+                    if target.symlink_metadata().ok()?.is_symlink() {
+                        return None;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let target = target.canonicalize().ok()?;
+        let is_same_drive = target.components().next() == self.0.components().next();
+        (is_same_drive && target.is_file()).then(|| without_verbatim_prefix(target))
+    }
+}
+
+/// `\\?\C:\a` is correct but unfamiliar to readers and refused by the file picker.
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+    let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    let starts_with = |prefix: &str| {
+        wide.iter()
+            .copied()
+            .take(prefix.len())
+            .eq(prefix.encode_utf16())
+    };
+    let short = if starts_with(r"\\?\UNC\") {
+        let mut short: Vec<u16> = r"\\".encode_utf16().collect();
+        short.extend(&wide[r"\\?\UNC\".len()..]);
+        short
+    } else if starts_with(r"\\?\") && wide.get(5) == Some(&u16::from(b':')) {
+        wide[r"\\?\".len()..].to_vec()
+    } else {
+        return path;
+    };
+    OsString::from_wide(&short).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortens_only_known_prefixes() {
+        for (long, short) in [
+            (r"\\?\C:\a b\ñ.md", r"C:\a b\ñ.md"),
+            (r"\\?\UNC\server\share\a.md", r"\\server\share\a.md"),
+            (r"\\?\Volume{1}\a.md", r"\\?\Volume{1}\a.md"),
+            (r"C:\a.md", r"C:\a.md"),
+        ] {
+            assert_eq!(without_verbatim_prefix(long.into()), Path::new(short));
+        }
+    }
+}

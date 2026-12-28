@@ -1170,6 +1170,7 @@ version = "0.1.0"
 dependencies = [
  "ammonia",
  "encoding_rs",
+ "percent-encoding",
  "pulldown-cmark",
  "rfd",
  "tao",

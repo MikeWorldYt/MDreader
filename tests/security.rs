@@ -52,6 +52,37 @@ fn hostile_document_keeps_no_active_content() {
 }
 
 #[test]
+fn hostile_document_points_to_nothing_but_web_links() {
+    let page = render::page_for(Some(&fixture("hostile.md")));
+    let targets = |attribute: &str| -> Vec<String> {
+        content(&page)
+            .split(attribute)
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next().map(str::to_owned))
+            .collect()
+    };
+    assert_eq!(
+        targets(" href=\""),
+        ["https://example.com/", "https://evil.example/"]
+    );
+    for attribute in [
+        " src=",
+        " srcset=",
+        " poster=",
+        " data=",
+        " ping=",
+        " background=",
+        " action=",
+    ] {
+        assert_eq!(targets(attribute), [""; 0], "{attribute} survived");
+    }
+    // Blocked images keep their description.
+    for description in ["remote", "no scheme", "share", "file", "embedded"] {
+        assert!(page.contains(&format!("alt=\"{description}\"")));
+    }
+}
+
+#[test]
 fn document_cannot_leave_the_main_element() {
     let page = render::page_for(Some(&fixture("hostile.md")));
     assert_eq!(page.matches("</main>").count(), 1);

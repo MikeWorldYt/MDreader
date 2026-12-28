@@ -26,7 +26,8 @@ pub fn load(path: &Path) -> Result<Document, LoadError> {
     Ok(document)
 }
 
-fn read(path: &Path, limit: u64) -> Result<Vec<u8>, LoadError> {
+/// Returns `LoadError::TooLarge` above `limit` bytes.
+pub fn read(path: &Path, limit: u64) -> Result<Vec<u8>, LoadError> {
     let to_load_error = |error| read_error(&error);
     let file = File::open(path).map_err(to_load_error)?;
     let size = file.metadata().map_err(to_load_error)?.len();
