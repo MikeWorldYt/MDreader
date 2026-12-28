@@ -26,7 +26,7 @@ fn content(page: &str) -> &str {
 
 #[test]
 fn hostile_document_keeps_no_active_content() {
-    let page = render::page_for(Some(&fixture("hostile.md")));
+    let page = render::page_for(Some(&fixture("hostile.md")), &|| true).expect("page is wanted");
     let content = content(&page).to_lowercase();
     for tag in [
         "script", "style", "meta", "base", "link", "iframe", "object", "embed", "form", "input",
@@ -54,7 +54,7 @@ fn hostile_document_keeps_no_active_content() {
 
 #[test]
 fn hostile_document_points_to_nothing_but_web_links() {
-    let page = render::page_for(Some(&fixture("hostile.md")));
+    let page = render::page_for(Some(&fixture("hostile.md")), &|| true).expect("page is wanted");
     let targets = |attribute: &str| -> Vec<String> {
         content(&page)
             .split(attribute)
@@ -85,7 +85,7 @@ fn hostile_document_points_to_nothing_but_web_links() {
 
 #[test]
 fn document_cannot_leave_the_main_element() {
-    let page = render::page_for(Some(&fixture("hostile.md")));
+    let page = render::page_for(Some(&fixture("hostile.md")), &|| true).expect("page is wanted");
     assert_eq!(page.matches("</main>").count(), 1);
     assert_eq!(page.matches("</body>").count(), 1);
     assert!(page.contains("Text after the closing tags."));
@@ -103,7 +103,8 @@ fn file_names_and_paths_are_escaped() {
     let page = render::document_page(Document::new("<script>x&.md", ""));
     assert!(!page.contains("<script") && page.contains("&lt;script&gt;"));
 
-    let page = render::page_for(Some(Path::new("C:/missing/<img src=x>&.md")));
+    let page = render::page_for(Some(Path::new("C:/missing/<img src=x>&.md")), &|| true)
+        .expect("page is wanted");
     assert!(page.contains("Cannot open this file"));
     assert!(!page.contains("<img"));
 }
@@ -121,7 +122,7 @@ fn every_response_has_the_security_headers() {
         ("mdreader://localhost.evil.com/", 404),
         ("mdreader://evil.com/", 404),
     ] {
-        let response = respond(&Uri::from_static(address), Some(&hostile));
+        let response = respond(&Uri::from_static(address), Some(&hostile), &|| true);
         let header = |name: &str| {
             response
                 .headers()
@@ -138,6 +139,13 @@ fn every_response_has_the_security_headers() {
         assert_eq!(header("x-dns-prefetch-control"), "off", "{address}");
         assert_eq!(header("cache-control"), "no-store", "{address}");
     }
+}
+
+#[test]
+fn pages_nobody_waits_for_are_not_rendered() {
+    let uri = Uri::from_static("mdreader://localhost/");
+    let response = respond(&uri, Some(&fixture("hostile.md")), &|| false);
+    assert_eq!(response.status(), 404);
 }
 
 #[test]

@@ -73,7 +73,7 @@ fn build_webview(
     current: &CurrentFile,
 ) -> Result<WebView, Box<dyn Error>> {
     let mut context = WebContext::new(Some(data_folder()?));
-    let server = Server::start(current.clone())?;
+    let server = Server::new(current.clone());
     let navigation_file = current.clone();
     let (load_proxy, open_proxy) = (proxy.clone(), proxy.clone());
 
@@ -86,7 +86,11 @@ fn build_webview(
         .with_background_color(background(window.theme()))
         .with_asynchronous_custom_protocol(
             protocol::SCHEME.to_owned(),
-            move |_, request, responder| server.answer(request.into_parts().0.uri, responder),
+            move |_, request, responder| {
+                server.answer(request.into_parts().0.uri, |answer| {
+                    responder.respond(answer)
+                });
+            },
         )
         .with_navigation_handler(move |url| {
             match navigation::decide(&url, navigation_file.is_none()) {

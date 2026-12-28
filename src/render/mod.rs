@@ -22,14 +22,16 @@ use crate::document::{Document, Notice, load};
 const MAX_FORMATTED: usize = 2 * 1024 * 1024;
 
 /// Reads the file on every call, which is what makes F5 a reload from disk.
-pub fn page_for(path: Option<&Path>) -> String {
+/// Returns `None` when `is_wanted` turns false while the file is read.
+pub fn page_for(path: Option<&Path>, is_wanted: &dyn Fn() -> bool) -> Option<String> {
     let Some(path) = path else {
-        return page::empty();
+        return Some(page::empty());
     };
-    match load(path) {
+    let document = load(path);
+    is_wanted().then(|| match document {
         Ok(document) => document_page(document),
         Err(error) => page::error(path, &error),
-    }
+    })
 }
 
 pub fn document_page(mut document: Document) -> String {

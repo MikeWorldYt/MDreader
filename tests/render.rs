@@ -9,7 +9,7 @@ fn render_fixture(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name);
-    render::page_for(Some(&path))
+    render::page_for(Some(&path), &|| true).expect("page is wanted")
 }
 
 fn render_text(text: &str) -> String {

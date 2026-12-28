@@ -25,7 +25,7 @@ fn temporary_folder(name: &str) -> PathBuf {
 
 fn get(address: &str) -> (StatusCode, String, usize) {
     let uri = address.parse::<Uri>().expect("valid address");
-    let response = respond(&uri, Some(&fixture("links.md")));
+    let response = respond(&uri, Some(&fixture("links.md")), &|| true);
     let content_type = &response.headers()["content-type"];
     (
         response.status(),
@@ -161,7 +161,7 @@ fn images_are_served_only_from_checked_paths() {
 
 #[test]
 fn links_and_images_get_the_right_address() {
-    let page = render::page_for(Some(&fixture("links.md")));
+    let page = render::page_for(Some(&fixture("links.md")), &|| true).expect("page is wanted");
     for expected in [
         "href=\"/note?p=notes/second%20note.md\"",
         "href=\"/note?p=notes%5Csecond%20note.md\"",
@@ -213,7 +213,7 @@ fn large_images_are_limited_one_by_one_and_together() {
     let path = root.join("a.md");
     let status = |name: &str| {
         let uri = format!("mdreader://localhost/img?p={name}").parse::<Uri>();
-        respond(&uri.expect("valid address"), Some(&path)).status()
+        respond(&uri.expect("valid address"), Some(&path), &|| true).status()
     };
     let served = ["0.png", "over.png"].map(status);
     let mut text = "![](over.png)\n".to_owned();

@@ -20,17 +20,29 @@ const STYLESHEET: &[u8] = include_bytes!("../../assets/style.css");
 const POLICY: &str = "default-src 'none'; img-src 'self'; style-src 'self'; \
     style-src-attr 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+/// Images such as `/?1`, `/?2` do not count, or each would render the document again.
+pub fn is_page(uri: &Uri) -> bool {
+    uri.host() == Some(HOST) && uri.path() == "/" && uri.query().is_none()
+}
+
+/// Gives up when `is_wanted` turns false, because nobody will see the answer then.
 /// `wry` maps `http://mdreader.<host>/` to `mdreader://<host>/`, for any host.
-pub fn respond(uri: &Uri, current: Option<&Path>) -> Response<Cow<'static, [u8]>> {
+pub fn respond(
+    uri: &Uri,
+    current: Option<&Path>,
+    is_wanted: &dyn Fn() -> bool,
+) -> Response<Cow<'static, [u8]>> {
     if uri.host() != Some(HOST) {
         return not_found();
     }
     match uri.path() {
-        // Images such as `/?1`, `/?2` would otherwise render the document again each time.
-        "/" if uri.query().is_none() => {
-            let page = render::page_for(current).into_bytes();
-            response(StatusCode::OK, "text/html; charset=utf-8", page.into())
-        }
+        "/" if is_page(uri) => match render::page_for(current, is_wanted) {
+            Some(page) => {
+                let page = page.into_bytes();
+                response(StatusCode::OK, "text/html; charset=utf-8", page.into())
+            }
+            None => not_found(),
+        },
         "/style.css" => response(StatusCode::OK, "text/css; charset=utf-8", STYLESHEET.into()),
         local_url::IMAGE => current
             .and_then(|document| image(document, uri.query()))
@@ -47,7 +59,7 @@ fn image(document: &Path, query: Option<&str>) -> Option<Response<Cow<'static, [
     Some(response(StatusCode::OK, content_type, bytes.into()))
 }
 
-fn not_found() -> Response<Cow<'static, [u8]>> {
+pub fn not_found() -> Response<Cow<'static, [u8]>> {
     let body = b"Not found".as_slice();
     response(
         StatusCode::NOT_FOUND,
