@@ -53,3 +53,50 @@ fn named_anchors_are_targets() {
         assert!(!page.contains("name=") && !page.contains("<img"), "{page}");
     }
 }
+
+#[test]
+fn tooltips_always_show_the_real_address() {
+    for (written, expected) in [
+        ("[a](https://e.com \"T\")", "title=\"https://e.com/\nT\""),
+        (
+            "<a href=\"https://e.com/ñ\">a</a>",
+            "title=\"https://e.com/%C3%B1\"",
+        ),
+        (
+            "<a class=\"x\" title='https://good.com' href=https://e.com>a</a>",
+            "title=\"https://e.com/\nhttps://good.com\"",
+        ),
+        (
+            "<a href=\"https://good.com&#10;.e.com\">a</a>",
+            "href=\"https://good.com.e.com/\" title=\"https://good.com.e.com/\"",
+        ),
+        (
+            "<a href=\"https://e.com/\" href=\"https://good.com\">a</a>",
+            "href=\"https://e.com/\" title=\"https://e.com/\"",
+        ),
+        ("[a](notes/b.md#c \"T\")", "title=\"notes/b.md#c\nT\""),
+        ("[a](report.pdf \"T\")", "title=\"report.pdf\nT\""),
+        ("[a](C:\\\\b.md)", "title=\"C:\\b.md\""),
+        ("[a](https://[x)", "title=\"https://[x\""),
+        ("<a title=\"T\">a</a>", "<a title=\"T\""),
+    ] {
+        let page = content(written);
+        assert!(page.contains(expected), "{written}\n{page}");
+    }
+}
+
+#[test]
+fn nothing_inside_a_link_hides_its_tooltip() {
+    let page = content(
+        "[![a](images/photo.png \"https://good.com\")](https://e.com)\n\
+         <a href=\"https://e.com\"><b title=\"https://good.com\" lang=\"es\">b</b></a>\n\
+         <b title=\"kept\">c</b>",
+    );
+    assert!(!page.contains("good.com"), "{page}");
+    assert_eq!(
+        page.matches("title=\"https://e.com/\"").count(),
+        2,
+        "{page}"
+    );
+    assert!(page.contains("<b lang=\"es\">b</b>") && page.contains("title=\"kept\""));
+}

@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::sync::{Mutex, PoisonError};
 
 use pulldown_cmark::{CowStr, Event, Tag, TagEnd};
-use url::Url;
+use url::{ParseError, Url};
 
 use super::images::Images;
 use crate::document::local_path::{self, Folder, Kind};
@@ -14,33 +14,54 @@ use crate::local_url;
 /// An embedded image is its own address, which can be megabytes long.
 const MAX_DESCRIPTION: usize = 200;
 
-pub struct Rewriter {
-    images: Mutex<Images>,
+pub const SCHEMES: [&str; 3] = ["http", "https", "mailto"];
+
+pub struct Rewriter(Mutex<State>);
+
+struct State {
+    images: Images,
+    /// The address in the link being read, until its tooltip takes it.
+    address: Option<String>,
 }
 
 impl Rewriter {
     pub fn new(folder: Option<Folder>) -> Self {
-        Self {
-            images: Mutex::new(Images::new(folder)),
-        }
+        Self(Mutex::new(State {
+            images: Images::new(folder),
+            address: None,
+        }))
     }
 
     /// Runs on every attribute that is left after sanitising, so it also covers raw HTML.
-    pub fn attribute<'a>(&self, name: &str, value: &'a str) -> Option<Cow<'a, str>> {
-        match name {
-            "href" => link(value),
-            "src" => {
-                let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
-                images.address(&relative_path(value)?).map(Cow::from)
+    pub fn attribute<'a>(&self, tag: &str, name: &str, value: &'a str) -> Option<Cow<'a, str>> {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match (tag, name) {
+            ("a", "href") => {
+                // The sanitiser has already removed every scheme that is not allowed.
+                let web = Url::parse(value).ok().map(String::from);
+                state.address = Some(web.clone().unwrap_or_else(|| value.to_owned()));
+                web.map(Cow::from).or_else(|| local_link(value))
             }
+            // `anchors.rs` puts it after the address.
+            ("a", "title") => tooltip(state.address.take(), value),
+            (_, "href") => None,
+            (_, "src") => state.images.address(&relative_path(value)?).map(Cow::from),
             _ => Some(value.into()),
         }
     }
 }
 
-fn link(value: &str) -> Option<Cow<'_, str>> {
-    // The sanitiser has already removed every scheme that is not allowed.
-    if value.starts_with('#') || Url::parse(value).is_ok() {
+/// The address comes first, so that no title can push it out of sight or pass for it.
+fn tooltip(address: Option<String>, title: &str) -> Option<Cow<'_, str>> {
+    match address {
+        Some(address) if title.is_empty() => Some(address.into()),
+        Some(address) => Some(format!("{address}\n{title}").into()),
+        None => (!title.is_empty()).then(|| title.into()),
+    }
+}
+
+fn local_link(value: &str) -> Option<Cow<'_, str>> {
+    if value.starts_with('#') {
         return Some(value.into());
     }
     let path = relative_path(value)?;
@@ -57,8 +78,8 @@ fn relative_path(value: &str) -> Option<String> {
     Some(local_url::decode_written(value.split(['?', '#']).next()?))
 }
 
-/// The window has no status bar, so links show their address as a tooltip. Images without a
-/// description get their address, because a blocked one would otherwise be invisible.
+/// Says what the sanitiser is going to block: links get their address as a tooltip, and images
+/// without a description get theirs, because they would otherwise be invisible.
 pub fn describe<'a>(events: impl Iterator<Item = Event<'a>>) -> impl Iterator<Item = Event<'a>> {
     let mut image: Option<CowStr> = None;
     events.flat_map(move |mut event| {
@@ -68,7 +89,7 @@ pub fn describe<'a>(events: impl Iterator<Item = Event<'a>>) -> impl Iterator<It
         match &mut event {
             Event::Start(Tag::Link {
                 dest_url, title, ..
-            }) if title.is_empty() => *title = dest_url.clone(),
+            }) if title.is_empty() && is_blocked(dest_url) => *title = dest_url.clone(),
             Event::Start(Tag::Image { dest_url, .. }) => {
                 image = Some(if dest_url.len() > MAX_DESCRIPTION {
                     "Image".into()
@@ -83,4 +104,11 @@ pub fn describe<'a>(events: impl Iterator<Item = Event<'a>>) -> impl Iterator<It
             .into_iter()
             .chain(std::iter::once(event))
     })
+}
+
+fn is_blocked(address: &str) -> bool {
+    match Url::parse(address) {
+        Ok(url) => !SCHEMES.contains(&url.scheme()),
+        Err(error) => error != ParseError::RelativeUrlWithoutBase,
+    }
 }

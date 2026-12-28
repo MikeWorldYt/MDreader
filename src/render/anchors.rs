@@ -3,27 +3,54 @@
 
 use super::tags::{Token, tokens};
 
-/// Attributes that survive the sanitiser. `class` is last because removing one moves the last
-/// attribute to its place, and the order of the others matters.
+/// Attributes that survive the sanitiser. `links.rs` needs `href` before `title`. `class` is
+/// last because removing an attribute moves the last one to its place.
 const KEPT: &[&str] = &["id", "href", "title", "hreflang", "lang", "class"];
 
 /// `html` must already be balanced.
 pub fn complete(html: &str) -> String {
     let mut output = String::with_capacity(html.len());
+    let mut open_anchors = 0_usize;
     for token in tokens(html) {
         match token {
-            Token::Start { name, source } if name == "a" => push_anchor(&mut output, source),
-            Token::Text(source) | Token::Start { source, .. } | Token::End { source, .. } => {
+            Token::Start { name, source } if name == "a" => {
+                open_anchors += 1;
+                push_anchor(&mut output, source);
+            }
+            Token::Start { name, source } if open_anchors > 0 => {
+                push_without_title(&mut output, &name, source);
+            }
+            Token::End { name, source } => {
+                open_anchors = open_anchors.saturating_sub(usize::from(name == "a"));
                 output.push_str(source);
             }
+            Token::Text(source) | Token::Start { source, .. } => output.push_str(source),
             Token::Dropped { .. } => {}
         }
     }
     output
 }
 
+/// The tooltip of an element inside a link would hide the one that shows the address.
+fn push_without_title(output: &mut String, name: &str, source: &str) {
+    let attributes = attributes(name, source);
+    if attributes.iter().all(|(name, _)| name != "title") {
+        output.push_str(source);
+        return;
+    }
+    output.push('<');
+    output.push_str(name);
+    for (name, value) in attributes {
+        // The sanitiser keeps no attribute with another kind of name.
+        if name != "title" && name.bytes().all(|byte| byte.is_ascii_lowercase()) {
+            push_attribute(output, &name, value);
+        }
+    }
+    output.push('>');
+}
+
 fn push_anchor(output: &mut String, source: &str) {
-    let attributes = attributes(source);
+    let attributes = attributes("a", source);
     let value_of = |name: &str| {
         // HTML ignores repeated attributes.
         let found = attributes.iter().find(|(found, _)| found == name);
@@ -34,6 +61,8 @@ fn push_anchor(output: &mut String, source: &str) {
         let value = match name {
             // The old way to mark a place in a page.
             "id" => value_of("id").or_else(|| value_of("name")),
+            // `links.rs` fills it in.
+            "title" => value_of(name).or_else(|| value_of("href").map(|_| "")),
             _ => value_of(name),
         };
         if let Some(value) = value {
@@ -51,11 +80,11 @@ fn push_attribute(output: &mut String, name: &str, value: &str) {
     output.push('"');
 }
 
-/// Lowercase names and values as written, from the source of an `<a>` tag.
-fn attributes(source: &str) -> Vec<(String, &str)> {
+/// Lowercase names and values as written, from the source of a tag with this name.
+fn attributes<'a>(tag: &str, source: &'a str) -> Vec<(String, &'a str)> {
     let is_space = |c: char| c.is_ascii_whitespace();
     let mut attributes = Vec::new();
-    let mut rest = source.get("<a".len()..source.len() - 1).unwrap_or_default();
+    let mut rest = &source["<".len() + tag.len()..source.len() - ">".len()];
     loop {
         rest = rest.trim_start_matches(|c| is_space(c) || c == '/');
         let Some(first) = rest.chars().next() else {
@@ -104,7 +133,7 @@ mod tests {
                 vec![("=x", "1"), ("é", ""), ("b", ""), ("c", "2")],
             ),
         ] {
-            let found = attributes(source);
+            let found = attributes("a", source);
             let found: Vec<_> = found
                 .iter()
                 .map(|(name, value)| (&**name, *value))

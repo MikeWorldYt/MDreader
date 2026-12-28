@@ -42,7 +42,7 @@ pub fn clean(html: &str, folder: Option<Folder>) -> Option<String> {
     })?;
     let mut builder = builder();
     let links = links::Rewriter::new(folder);
-    builder.attribute_filter(move |_, name, value| links.attribute(name, value));
+    builder.attribute_filter(move |tag, name, value| links.attribute(tag, name, value));
     let html = anchors::complete(&balanced);
     Some(builder.clean(&html).to_string())
 }
@@ -63,7 +63,7 @@ fn builder() -> Builder<'static> {
         .add_tag_attributes("td", ["style"])
         .add_tag_attributes("th", ["style"])
         .filter_style_properties(HashSet::from(["text-align"]))
-        .url_schemes(HashSet::from(["http", "https", "mailto"]));
+        .url_schemes(HashSet::from(links::SCHEMES));
     for (tag, classes) in CLASSES {
         builder.add_allowed_classes(*tag, *classes);
     }
