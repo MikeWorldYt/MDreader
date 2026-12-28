@@ -18,6 +18,8 @@ const IMAGE_TYPES: &[(&str, &str)] = &[
 const NOTE_TYPES: &[&str] = &["md", "mdx"];
 /// Far above real paths. Keeps hostile names out of messages and system calls.
 const MAX_LENGTH: usize = 1024;
+/// Each part of a path is a visit to the disk. Real paths have fewer.
+const MAX_COMPONENTS: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -27,16 +29,39 @@ pub enum Kind {
 
 /// Judges only the text of a path, without touching the disk.
 pub fn is_allowed(relative: &str, kind: Kind) -> bool {
+    checked(relative, kind).is_some()
+}
+
+/// How many visits to the disk `Folder::find` may need for this path.
+pub fn cost(relative: &str, kind: Kind) -> usize {
+    checked(relative, kind).map_or(0, |path| path.components().count() + 2)
+}
+
+/// Returns an allowed path without its `.` and `name/..` parts.
+fn checked(relative: &str, kind: Kind) -> Option<PathBuf> {
     let path = Path::new(relative);
-    has_type(path, kind)
-        && relative.len() <= MAX_LENGTH
-        // A colon would name a drive or a hidden data stream.
-        && !relative.contains(|c: char| c == ':' || c.is_control())
-        && path.components().all(|component| match component {
-            Component::CurDir | Component::ParentDir => true,
-            Component::Normal(name) => is_ordinary_name(&name.to_string_lossy()),
-            Component::Prefix(_) | Component::RootDir => false,
-        })
+    // A colon would name a drive or a hidden data stream.
+    let is_hostile = |c: char| c == ':' || c.is_control();
+    if !has_type(path, kind) || relative.len() > MAX_LENGTH || relative.contains(is_hostile) {
+        return None;
+    }
+    let mut short = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => match short.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    short.pop();
+                }
+                _ => short.push(component),
+            },
+            Component::Normal(name) if is_ordinary_name(&name.to_string_lossy()) => {
+                short.push(name);
+            }
+            _ => return None,
+        }
+    }
+    (short.components().count() <= MAX_COMPONENTS).then_some(short)
 }
 
 fn has_type(path: &Path, kind: Kind) -> bool {
@@ -89,11 +114,9 @@ impl Folder {
     }
 
     pub fn find(&self, relative: &str, kind: Kind) -> Option<PathBuf> {
-        if !is_allowed(relative, kind) {
-            return None;
-        }
+        let relative = checked(relative, kind)?;
         let mut target = self.0.clone();
-        for component in Path::new(relative).components() {
+        for component in relative.components() {
             match component {
                 Component::ParentDir => {
                     target.pop();
@@ -150,6 +173,24 @@ mod tests {
             (r"C:\a.md", r"C:\a.md"),
         ] {
             assert_eq!(without_verbatim_prefix(long.into()), Path::new(short));
+        }
+    }
+
+    #[test]
+    fn detours_are_removed_before_the_disk_is_touched() {
+        for (written, short) in [
+            ("a/../b.md", "b.md"),
+            ("./a/./b/../../../c.md", "../c.md"),
+            (r"..\..\a/..\b.md", "../../b.md"),
+        ] {
+            let found = checked(written, Kind::Note);
+            assert_eq!(found.as_deref(), Some(Path::new(short)), "{written}");
+        }
+        let detours = format!("{}a.md", "x/../".repeat(200));
+        assert_eq!(cost(&detours, Kind::Note), 3);
+        for part in ["x/", "../"] {
+            assert!(is_allowed(&format!("{}a.md", part.repeat(31)), Kind::Note));
+            assert!(!is_allowed(&format!("{}a.md", part.repeat(32)), Kind::Note));
         }
     }
 }

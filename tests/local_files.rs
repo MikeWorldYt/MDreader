@@ -194,11 +194,24 @@ fn many_images_do_not_slow_the_page_down() {
     let path = fixture("test.md");
     let same = "![](images/photo.png)\n".repeat(20_000);
     let missing: String = (0..20_000).map(|n| format!("![]({n}.png)\n")).collect();
-    for text in [same, missing] {
+    let detour = "images/../".repeat(90);
+    let winding: String = (0..2_000)
+        .map(|n| format!("![]({detour}{n}.png)\n"))
+        .collect();
+    let deep = "x/".repeat(31);
+    let deep: String = (0..20_000)
+        .map(|n| format!("![]({deep}{n}.png)\n"))
+        .collect();
+    for (text, count) in [
+        (same, 20_000),
+        (missing, 20_000),
+        (winding, 2_000),
+        (deep, 20_000),
+    ] {
         let start = Instant::now();
         let page = render::document_page(Document::new(&path, text));
         let elapsed = start.elapsed();
         assert!(elapsed < Duration::from_secs(5), "took {elapsed:?}");
-        assert_eq!(page.matches("<img").count(), 20_000);
+        assert_eq!(page.matches("<img").count(), count);
     }
 }

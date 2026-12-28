@@ -14,15 +14,21 @@ use crate::local_url;
 /// An embedded image is its own address, which can be megabytes long.
 const MAX_DESCRIPTION: usize = 200;
 
-/// Looking for a file takes far longer than formatting its line, so a file full of images
+/// A visit to the disk takes far longer than formatting a line, so a file full of images
 /// would take minutes. Images after this many get an address unchecked; `view` checks it.
-const MAX_LOOKUPS: usize = 1_000;
+const MAX_DISK_VISITS: usize = 5_000;
 
 pub struct Rewriter {
     /// Without a folder no local image can be found.
     folder: Option<Folder>,
-    /// Whether each image seen so far exists.
-    images: Mutex<HashMap<String, bool>>,
+    images: Mutex<Images>,
+}
+
+#[derive(Default)]
+struct Images {
+    /// Every image looked for so far.
+    exists: HashMap<String, bool>,
+    disk_visits: usize,
 }
 
 impl Rewriter {
@@ -54,14 +60,15 @@ impl Rewriter {
             return false;
         }
         let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(&exists) = images.get(path) {
+        if let Some(&exists) = images.exists.get(path) {
             return exists;
         }
-        if images.len() == MAX_LOOKUPS {
+        images.disk_visits += local_path::cost(path, Kind::Image);
+        if images.disk_visits > MAX_DISK_VISITS {
             return true;
         }
         let exists = folder.find(path, Kind::Image).is_some();
-        images.insert(path.to_owned(), exists);
+        images.exists.insert(path.to_owned(), exists);
         exists
     }
 }
