@@ -232,7 +232,10 @@ fn large_files_are_shown_as_plain_text() {
     let page = render_text(&text);
     assert_contains(
         &page,
-        &["Too&#32;large", "<pre>\n*a* &lt;b&gt; &amp; canción\n"],
+        &[
+            "Too&#32;large",
+            "<pre class=\"plain\">\n*a* &lt;b&gt; &amp; canción\n",
+        ],
     );
     assert_eq!(page.matches("canción").count(), 120_000);
     assert!(!page.contains("<em>"));

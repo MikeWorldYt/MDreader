@@ -40,7 +40,7 @@ pub fn plain_text(source: &Document) -> Page {
         return error(source.path(), &too_large);
     }
     // HTML ignores a line break right after <pre>, so one is added to keep the file's own.
-    let mut content = "<pre>\n".to_owned();
+    let mut content = "<pre class=\"plain\">\n".to_owned();
     // `escape` also encodes spaces, which doubles the size of a large page.
     let text = Event::Text(source.text().into());
     html::push_html(&mut content, std::iter::once(text));

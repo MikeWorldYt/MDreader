@@ -171,6 +171,12 @@ pre {
   overflow-wrap: normal;
 }
 
+/* A whole file without formatting, where most lines are paragraphs. */
+.plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 pre code {
   padding: 0;
 }
