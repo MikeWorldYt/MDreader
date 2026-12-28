@@ -72,7 +72,7 @@ main > :first-child {
   margin-top: 0;
 }
 
-p, ul, ol, blockquote, pre, table {
+p, ul, ol, blockquote, pre, table, details {
   margin: 0 0 16px;
 }
 
@@ -163,6 +163,20 @@ th, td {
 th {
   background: var(--code-background);
   font-weight: 600;
+}
+
+summary {
+  cursor: pointer;
+}
+
+.metadata {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.metadata pre {
+  margin: 8px 0 0;
+  color: var(--text);
 }
 
 sup {

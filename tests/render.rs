@@ -99,3 +99,29 @@ fn heading_ids_are_unique_and_written_as_on_github() {
         ]
     );
 }
+
+#[test]
+fn front_matter_is_only_recognised_at_the_top() {
+    for text in [
+        "---\r\ntitle: <b>x</b>\r\n---\r\nBody",
+        "---\ntitle: <b>x</b>\n...\nBody",
+        "---\ntitle: <b>x</b>\n\nmore: 1\n---",
+    ] {
+        let page = render_text(text);
+        assert_contains(
+            &page,
+            &["class=\"metadata\"", "title: &lt;b&gt;x&lt;/b&gt;"],
+        );
+    }
+    for text in [
+        "Body\n\n---\ntitle: x\n---\n",
+        "---\n\nText between rules\n\n---\n",
+        "---\ntitle: never closed\n",
+        "---\n---\n",
+        " ---\ntitle: x\n---\n",
+        "---",
+        "",
+    ] {
+        assert!(!render_text(text).contains("metadata"), "{text}");
+    }
+}

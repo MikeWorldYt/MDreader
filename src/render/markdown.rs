@@ -2,7 +2,7 @@
 
 use pulldown_cmark::{BlockQuoteKind, Event, Options, Parser, Tag, html};
 
-use super::{footnotes, headings};
+use super::{footnotes, front_matter, headings};
 
 const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_TASKLISTS)
@@ -12,7 +12,11 @@ const OPTIONS: Options = Options::ENABLE_TABLES
 
 pub fn to_html(text: &str) -> String {
     let mut output = String::with_capacity(text.len() * 3 / 2);
-    push_events(&mut output, Parser::new_ext(text, OPTIONS).collect());
+    let (yaml, body) = front_matter::split(text);
+    if let Some(yaml) = yaml {
+        output.push_str(&front_matter::section(yaml));
+    }
+    push_events(&mut output, Parser::new_ext(body, OPTIONS).collect());
     output
 }
 

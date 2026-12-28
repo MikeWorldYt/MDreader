@@ -25,6 +25,7 @@ const CLASSES: &[(&str, &[&str])] = &[
             "markdown-alert-caution",
         ],
     ),
+    ("details", &["metadata"]),
     ("div", &["footnotes"]),
     ("p", &["alert-title"]),
     ("sup", &["footnote-reference"]),
