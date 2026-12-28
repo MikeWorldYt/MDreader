@@ -1,10 +1,22 @@
-//! Native dialogs: the file picker and error messages for problems the page cannot show.
+//! Native dialogs: the file picker and the messages that no page can show.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
 use rfd::{FileDialog, MessageDialog, MessageLevel};
 use tao::window::Window;
+
+pub const REGISTERED: &str = "MDreader is now in the \"Open with\" list of .md and .mdx files.
+
+To make it the default program, do this once for each of the two types:
+right click a file > Open with > Choose another app > MDreader, \
+tick \"Always use this app\" and press OK.
+
+If you move mdreader.exe, run it again with --register.";
+
+pub const UNREGISTERED: &str = "MDreader is no longer in the \"Open with\" list.
+
+You can now delete mdreader.exe.";
 
 const CANNOT_SHOW: &str = "MDreader cannot show the document.";
 
@@ -35,9 +47,21 @@ pub fn show_startup_error(error: &dyn Error) {
     error_message(CANNOT_SHOW, error).show();
 }
 
+pub fn show_setup_done(text: &str) {
+    message(MessageLevel::Info, text).show();
+}
+
+pub fn show_setup_error(error: &dyn Error) {
+    error_message("The registry could not be changed.", error).show();
+}
+
 fn error_message(problem: &str, error: &dyn Error) -> MessageDialog {
+    message(MessageLevel::Error, &format!("{problem}\n\n{error}"))
+}
+
+fn message(level: MessageLevel, text: &str) -> MessageDialog {
     MessageDialog::new()
-        .set_level(MessageLevel::Error)
+        .set_level(level)
         .set_title("MDreader")
-        .set_description(format!("{problem}\n\n{error}"))
+        .set_description(text)
 }
