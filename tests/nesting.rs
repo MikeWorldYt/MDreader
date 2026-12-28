@@ -171,6 +171,13 @@ fn new_syntax_is_read_in_linear_time() {
         ("raw blocks", "- <pre>\n\n  <Abc>\n\n".repeat(10_000)),
         ("open fences", "<Abc>\n~~~a\n\n".repeat(10_000)),
         ("inline components", "a <Abc> ".repeat(10_000)),
+        ("open braces", "a {".repeat(50_000)),
+        (
+            "nested braces",
+            format!("a {}b{}", "{".repeat(50_000), "}".repeat(50_000)),
+        ),
+        ("open braces in tags", "a <Abc b={ '".repeat(20_000)),
+        ("inline expressions", "a {b}`c` ".repeat(10_000)),
         ("unclosed tags", "a <Abc b=\"".repeat(20_000)),
         ("unclosed comments", "a\n\n- <!--\n\n".repeat(10_000)),
     ] {

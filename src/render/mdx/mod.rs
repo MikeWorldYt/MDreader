@@ -5,13 +5,17 @@ mod blocks;
 mod brackets;
 mod container;
 mod fence;
+mod inline;
+mod jsx;
 mod raw_html;
 
 use std::collections::HashSet;
+use std::ops::Range;
 
 use pulldown_cmark::{CodeBlockKind, CowStr, Event, Tag, TagEnd};
 
 pub use blocks::fence_blocks;
+pub use inline::wrap as wrap_inline;
 
 use super::page::escape;
 use super::sanitize;
@@ -21,13 +25,17 @@ use super::tags::{Token, tokens};
 const MARKER: &str = "mdreader-mdx";
 
 /// Catches what `fence_blocks` leaves: inline tags, and HTML blocks inside lists and quotes.
-pub fn show_tags<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> {
+/// `spans` holds the positions of the code spans that `wrap_inline` added.
+pub fn show_tags<'a>(
+    events: impl Iterator<Item = (Event<'a>, Range<usize>)>,
+    spans: &HashSet<usize>,
+) -> Vec<Event<'a>> {
     let html_tags = sanitize::document_tags();
     let mut output = Vec::new();
     let mut html_block: Option<String> = None;
     let mut in_generated_fence = false;
     let mut image_depth = 0;
-    for event in events {
+    for (event, range) in events {
         match event {
             Event::Start(Tag::HtmlBlock) => html_block = Some(String::new()),
             Event::End(TagEnd::HtmlBlock) => {
@@ -43,6 +51,9 @@ pub fn show_tags<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> 
             }
             Event::InlineHtml(tag) if !is_plain_html(&tag, &html_tags) => {
                 output.push(inline_code(tag, image_depth > 0));
+            }
+            Event::Code(code) if spans.contains(&range.start) => {
+                output.push(inline_code(code, image_depth > 0));
             }
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) if &*info == MARKER => {
                 in_generated_fence = true;

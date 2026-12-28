@@ -5,6 +5,7 @@ use super::MARKER;
 use super::brackets::{Brackets, Components, is_blank};
 use super::container::indent_of;
 use super::fence::Fence;
+use super::jsx::Jsx;
 use super::raw_html;
 
 pub fn fence_blocks(text: &str) -> String {
@@ -83,6 +84,14 @@ fn starts_with_component(content: &str) -> bool {
     // Anything else after the name means an address such as <Https://example.com>.
     let name_ends = after_name.is_empty()
         || after_name.starts_with(|c: char| c.is_whitespace() || matches!(c, '/' | '>'));
+    // Left as text, the last line of a tag such as `<motion.div` could become a quote.
+    let has_dotted_name = tag[..tag.len() - after_name.len()].contains('.');
+    if has_dotted_name && name_ends {
+        let is_open = Jsx::scan(content, 0..content.len(), &[])
+            .end_of(0)
+            .is_none();
+        return is_open || tag.starts_with(|c: char| c.is_ascii_uppercase());
+    }
     tag.starts_with('>') || (tag.starts_with(|c: char| c.is_ascii_uppercase()) && name_ends)
 }
 

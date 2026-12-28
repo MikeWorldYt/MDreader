@@ -18,7 +18,10 @@ pub fn to_html(text: &str, is_mdx: bool) -> String {
     }
     if is_mdx {
         let body = mdx::fence_blocks(body);
-        let events = mdx::show_tags(Parser::new_ext(&body, OPTIONS));
+        let events = Parser::new_ext(&body, OPTIONS).into_offset_iter();
+        let body = mdx::wrap_inline(&body, events);
+        let events = Parser::new_ext(&body.text, OPTIONS).into_offset_iter();
+        let events = mdx::show_tags(events, &body.spans);
         push_events(&mut output, events);
     } else {
         let events = raw_tags::show(Parser::new_ext(body, OPTIONS));
