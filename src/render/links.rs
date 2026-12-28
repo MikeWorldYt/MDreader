@@ -2,6 +2,8 @@
 //! address that `view` can answer; everything else that is not a web link loses its target.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
 
 use pulldown_cmark::{CowStr, Event, Tag, TagEnd};
 use url::Url;
@@ -12,21 +14,55 @@ use crate::local_url;
 /// An embedded image is its own address, which can be megabytes long.
 const MAX_DESCRIPTION: usize = 200;
 
-/// Runs on every attribute that is left after sanitising, so it also covers raw HTML.
-/// Without a folder no local image can be found.
-pub fn rewrite<'a>(
-    folder: Option<&Folder>,
-    attribute: &str,
-    value: &'a str,
-) -> Option<Cow<'a, str>> {
-    match attribute {
-        "href" => link(value),
-        "src" => {
-            let path = relative_path(value)?;
-            folder?.find(&path, Kind::Image)?;
-            Some(local_url::write(local_url::IMAGE, &path).into())
+/// Looking for a file takes far longer than formatting its line, so a file full of images
+/// would take minutes. Images after this many get an address unchecked; `view` checks it.
+const MAX_LOOKUPS: usize = 1_000;
+
+pub struct Rewriter {
+    /// Without a folder no local image can be found.
+    folder: Option<Folder>,
+    /// Whether each image seen so far exists.
+    images: Mutex<HashMap<String, bool>>,
+}
+
+impl Rewriter {
+    pub fn new(folder: Option<Folder>) -> Self {
+        Self {
+            folder,
+            images: Mutex::default(),
         }
-        _ => Some(value.into()),
+    }
+
+    /// Runs on every attribute that is left after sanitising, so it also covers raw HTML.
+    pub fn attribute<'a>(&self, name: &str, value: &'a str) -> Option<Cow<'a, str>> {
+        match name {
+            "href" => link(value),
+            "src" => {
+                let path = relative_path(value)?;
+                self.may_show(&path)
+                    .then(|| local_url::write(local_url::IMAGE, &path).into())
+            }
+            _ => Some(value.into()),
+        }
+    }
+
+    fn may_show(&self, path: &str) -> bool {
+        let Some(folder) = &self.folder else {
+            return false;
+        };
+        if !local_path::is_allowed(path, Kind::Image) {
+            return false;
+        }
+        let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(&exists) = images.get(path) {
+            return exists;
+        }
+        if images.len() == MAX_LOOKUPS {
+            return true;
+        }
+        let exists = folder.find(path, Kind::Image).is_some();
+        images.insert(path.to_owned(), exists);
+        exists
     }
 }
 

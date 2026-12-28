@@ -41,9 +41,8 @@ pub fn clean(html: &str, folder: Option<Folder>) -> Option<String> {
         tags.contains(name) || CHECKBOXES.contains(&source)
     })?;
     let mut builder = builder();
-    builder.attribute_filter(move |_, attribute, value| {
-        links::rewrite(folder.as_ref(), attribute, value)
-    });
+    let links = links::Rewriter::new(folder);
+    builder.attribute_filter(move |_, name, value| links.attribute(name, value));
     Some(builder.clean(&balanced).to_string())
 }
 

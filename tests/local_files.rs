@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 use std::{env, fs, process};
 
 use mdreader::document::Document;
@@ -186,4 +187,18 @@ fn an_embedded_image_is_not_its_own_description() {
     let text = format!("![](data:image/png;base64,{})", "A".repeat(10_000));
     let page = render::document_page(Document::new("test.md", text));
     assert!(page.contains("<p><img alt=\"Image\"></p>"), "{page}");
+}
+
+#[test]
+fn many_images_do_not_slow_the_page_down() {
+    let path = fixture("test.md");
+    let same = "![](images/photo.png)\n".repeat(20_000);
+    let missing: String = (0..20_000).map(|n| format!("![]({n}.png)\n")).collect();
+    for text in [same, missing] {
+        let start = Instant::now();
+        let page = render::document_page(Document::new(&path, text));
+        let elapsed = start.elapsed();
+        assert!(elapsed < Duration::from_secs(5), "took {elapsed:?}");
+        assert_eq!(page.matches("<img").count(), 20_000);
+    }
 }
