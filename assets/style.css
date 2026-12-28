@@ -276,6 +276,16 @@ img:not([src], [alt]) {
   vertical-align: bottom;
 }
 
+/* An empty description marks a decoration. */
+img[alt=""]:not([src]) {
+  display: none;
+}
+
+a[href] img:not([src]) {
+  color: var(--link);
+  border-color: currentColor;
+}
+
 .screen {
   display: flex;
   flex-direction: column;
