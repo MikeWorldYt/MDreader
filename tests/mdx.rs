@@ -175,3 +175,32 @@ fn component_blocks_continue_through_their_code_fences() {
     assert!(page.contains(&code_block("<Tab>\n~~~js\n</Tab>")), "{page}");
     assert!(page.contains("<em>after</em>"), "{page}");
 }
+
+#[test]
+fn no_generated_fence_is_shown_inside_html_blocks() {
+    for (start, end) in [
+        ("<!--", "-->"),
+        ("<pre>", "</pre>"),
+        ("<PRE class=\"a\">", "</pre>"),
+        ("<script>", "</script>"),
+        ("<style", "</style>"),
+        ("<textarea>", "</textarea>"),
+        ("<?php", "?>"),
+        ("<!-- never closed", ""),
+    ] {
+        let html = format!("{start}\n\n<Name />\n\nimport a\n\n{{b}}\n{end}");
+        let quoted = html.replace('\n', "\n> ");
+        let listed = html.replace('\n', "\n  ");
+        for text in [html, format!("> {quoted}\n"), format!("- {listed}\n")] {
+            let page = render_mdx(&format!("before\n{text}\n\n<After />\n\n*after*"));
+            let visible = visible_text(&page);
+            assert!(!page.contains("mdreader-mdx"), "{text}\n{page}");
+            assert!(!page.contains("```"), "{text}\n{page}");
+            for part in [start, "<Name />", "import a", "{b}", end, "<After />"] {
+                assert!(visible.contains(part), "{text}\n{page}");
+            }
+            let is_closed = !end.is_empty() || !text.starts_with('<');
+            assert_eq!(page.contains("<em>after</em>"), is_closed, "{text}\n{page}");
+        }
+    }
+}

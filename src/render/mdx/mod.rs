@@ -3,7 +3,9 @@
 
 mod blocks;
 mod brackets;
+mod container;
 mod fence;
+mod raw_html;
 
 use std::collections::HashSet;
 

@@ -168,6 +168,7 @@ fn new_syntax_is_read_in_linear_time() {
             "export (\n\n".repeat(10_000) + &")".repeat(10_000),
         ),
         ("components", "<Abc>\n\n".repeat(10_000)),
+        ("raw blocks", "- <pre>\n\n  <Abc>\n\n".repeat(10_000)),
         ("open fences", "<Abc>\n~~~a\n\n".repeat(10_000)),
         ("inline components", "a <Abc> ".repeat(10_000)),
         ("unclosed tags", "a <Abc b=\"".repeat(20_000)),

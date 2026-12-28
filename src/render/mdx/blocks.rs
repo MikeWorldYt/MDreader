@@ -3,7 +3,9 @@
 
 use super::MARKER;
 use super::brackets::{Brackets, Components, is_blank};
-use super::fence::{Fence, indent_of};
+use super::container::indent_of;
+use super::fence::Fence;
+use super::raw_html;
 
 pub fn fence_blocks(text: &str) -> String {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
@@ -25,6 +27,11 @@ pub fn fence_blocks(text: &str) -> String {
             }
         } else if let Some(opened) = Fence::opened_by(line) {
             fence = Some(opened);
+        } else if let Some(end) = raw_html::block_end(&lines, index) {
+            output.extend(lines[index..end].iter().copied());
+            at_block_start = true;
+            index = end;
+            continue;
         } else if let Some(kind) = at_block_start.then(|| code_kind(line)).flatten() {
             let end = match kind {
                 Kind::Module => brackets.module_end(&lines, index),
