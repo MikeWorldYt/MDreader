@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use ammonia::clean_text;
+use pulldown_cmark::{Event, html};
 
 use crate::document::{Document, LoadError, display_name};
 
@@ -22,7 +23,19 @@ pub fn document(document: &Document, content: &str) -> String {
 /// For files that cannot be formatted; a notice in the document says why.
 pub fn plain_text(source: &Document) -> String {
     // HTML ignores a line break right after <pre>, so one is added to keep the file's own.
-    document(source, &format!("<pre>\n{}</pre>\n", escape(source.text())))
+    let mut content = "<pre>\n".to_owned();
+    // `escape` also encodes spaces, which doubles the size of a large page.
+    let text = Event::Text(source.text().into());
+    html::push_html(&mut content, std::iter::once(text));
+    content.push_str("</pre>\n");
+    document(source, &content)
+}
+
+pub fn empty_file(document: &Document) -> String {
+    shell(
+        &document.name(),
+        "<main class=\"screen\">\n<h1>This file is empty.</h1>\n</main>",
+    )
 }
 
 pub fn empty() -> String {

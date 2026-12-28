@@ -204,6 +204,39 @@ fn raw_text_tags_are_shown_and_hide_nothing() {
 }
 
 #[test]
+fn odd_files_are_shown_with_a_notice_or_a_reason() {
+    let notice = "<main>\n<p class=\"notice\">Not&#32;valid&#32;UTF-8.";
+    let page = render_fixture("invalid-utf8.md");
+    assert_contains(&page, &[notice, "Bad</h1>", "<p>Café</p>"]);
+
+    let page = render_fixture("utf16.md");
+    assert_contains(&page, &["UTF-16</h1>", "<p>Canción, 日本語.</p>"]);
+    assert!(!page.contains("class=\"notice\""));
+
+    let page = render_fixture("binary.md");
+    assert_contains(
+        &page,
+        &["Cannot open this file", "look&#32;like&#32;a&#32;text"],
+    );
+
+    for text in ["", " \n\t\r\n"] {
+        assert_contains(&render_text(text), &["<h1>This file is empty.</h1>"]);
+    }
+}
+
+#[test]
+fn large_files_are_shown_as_plain_text() {
+    let text = "*a* <b> & canción\n".repeat(120_000);
+    let page = render_text(&text);
+    assert_contains(
+        &page,
+        &["Too&#32;large", "<pre>\n*a* &lt;b&gt; &amp; canción\n"],
+    );
+    assert_eq!(page.matches("canción").count(), 120_000);
+    assert!(!page.contains("<em>"));
+}
+
+#[test]
 fn unclosed_comments_are_shown_and_hide_nothing() {
     for text in [
         "<div>\n<!-- note\n\nmore -->\n</div>\n\n*after*",

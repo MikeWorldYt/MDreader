@@ -15,6 +15,9 @@ use std::path::Path;
 
 use crate::document::{Document, Notice, load};
 
+/// About one second in a release build, the longest the window waits for its first page.
+const MAX_FORMATTED: usize = 2 * 1024 * 1024;
+
 /// Reads the file on every call, which is what makes F5 a reload from disk.
 pub fn page_for(path: Option<&Path>) -> String {
     let Some(path) = path else {
@@ -27,6 +30,13 @@ pub fn page_for(path: Option<&Path>) -> String {
 }
 
 pub fn document_page(mut document: Document) -> String {
+    if document.text().trim().is_empty() {
+        return page::empty_file(&document);
+    }
+    if document.text().len() > MAX_FORMATTED {
+        document.add_notice(Notice::TooLargeToFormat);
+        return page::plain_text(&document);
+    }
     let html = markdown::to_html(document.text(), document.is_mdx());
     match sanitize::clean(&html) {
         Some(content) => page::document(&document, &content),

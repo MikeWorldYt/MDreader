@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 ammonia = "4.2.7"
+encoding_rs = "0.8.44"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 rfd = { version = "0.18.0", default-features = false }
 tao = "0.38.0"
