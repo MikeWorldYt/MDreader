@@ -14,6 +14,9 @@ use windows::core::{HSTRING, PCWSTR, w};
 /// The only schemes that may reach the shell. Others can start any program.
 pub const WEB_SCHEMES: &[&str] = &["http", "https", "mailto"];
 
+/// Some mail programs also accept others, such as one that attaches a local file.
+const MAIL_FIELDS: &[&str] = &["subject", "body", "cc", "bcc"];
+
 /// `Url` leaves these in `mailto:`, where they could end the quoted argument of a program.
 const UNSAFE_IN_ARGUMENT: &AsciiSet = &CONTROLS
     .add(b' ')
@@ -57,7 +60,31 @@ pub fn open_web(url: &Url) -> io::Result<()> {
 fn argument(url: &Url) -> Option<String> {
     WEB_SCHEMES
         .contains(&url.scheme())
-        .then(|| utf8_percent_encode(url.as_str(), UNSAFE_IN_ARGUMENT).to_string())
+        .then(|| utf8_percent_encode(mail_or_web(url).as_str(), UNSAFE_IN_ARGUMENT).to_string())
+}
+
+/// Keeps only the known fields of a mail address.
+fn mail_or_web(url: &Url) -> Url {
+    let mut url = url.clone();
+    if url.scheme() != "mailto" {
+        return url;
+    }
+    let mut query = url.query().unwrap_or_default().to_owned();
+    if let Some(fragment) = url.fragment() {
+        // Mail programs may read on after a `#`, so it is checked as part of the query.
+        query.push_str("%23");
+        query.push_str(fragment);
+    }
+    let is_known = |field: &&str| {
+        let name = field.split('=').next().unwrap_or_default();
+        MAIL_FIELDS
+            .iter()
+            .any(|known| name.eq_ignore_ascii_case(known))
+    };
+    let fields: Vec<_> = query.split('&').filter(is_known).collect();
+    url.set_query((!fields.is_empty()).then(|| fields.join("&")).as_deref());
+    url.set_fragment(None);
+    url
 }
 
 #[cfg(test)]
@@ -80,6 +107,31 @@ mod tests {
         ] {
             assert_eq!(argument_for(url), None, "{url}");
         }
+    }
+
+    #[test]
+    fn mail_links_keep_only_harmless_fields() {
+        for (written, passed) in [
+            ("mailto:a@b.c", "mailto:a@b.c"),
+            (
+                "mailto:a@b.c?Subject=x&cc=d@e.f&bcc=g&body=1%0A2",
+                "mailto:a@b.c?Subject=x&cc=d@e.f&bcc=g&body=1%0A2",
+            ),
+            (
+                "mailto:a@b.c?attach=C:/a.txt&subject=x&%61ttachment=y&from=z",
+                "mailto:a@b.c?subject=x",
+            ),
+            ("mailto:a@b.c?attach=C:/a.txt", "mailto:a@b.c"),
+            (
+                "mailto:a@b.c?subject=#5&attach=x",
+                "mailto:a@b.c?subject=%235",
+            ),
+            ("mailto:a@b.c#&attach=x", "mailto:a@b.c"),
+        ] {
+            assert_eq!(argument_for(written).as_deref(), Some(passed));
+        }
+        let web = "https://example.com/?attach=x#&attach=y";
+        assert_eq!(argument_for(web).as_deref(), Some(web));
     }
 
     #[test]
