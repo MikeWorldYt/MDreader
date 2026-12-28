@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs, process};
 
+use mdreader::document::Document;
 use mdreader::document::local_path::{Folder, Kind, is_allowed};
 use mdreader::render;
 use mdreader::view::protocol::respond;
@@ -159,8 +160,10 @@ fn links_and_images_get_the_right_address() {
         "href=\"/note?p=notes%5Csecond%20note.md\"",
         "<a href=\"/note?p=sample.mdx\" rel=\"noopener noreferrer\">Raw HTML link</a>",
         "href=\"/note?p=notes/missing.md\"",
-        "href=\"https://example.com/a?b=c\"",
-        "href=\"mailto:someone@example.com\"",
+        "href=\"https://example.com/a?b=c\" title=\"https://example.com/a?b=c\"",
+        "href=\"https://example.com/\" title=\"Example site\"",
+        "href=\"mailto:someone@example.com\" title=\"someone@example.com\"",
+        "<a rel=\"noopener noreferrer\" title=\"report.pdf\">a document</a>",
         "href=\"#images\"",
         "<img src=\"/img?p=images/photo.png\" alt=\"Blue rectangle with a white circle\">",
         "src=\"/img?p=images/a%C3%B1o%20nuevo.jpg\"",
@@ -169,10 +172,18 @@ fn links_and_images_get_the_right_address() {
         "<img alt=\"A missing picture\">",
         "<img alt=\"A remote picture\">",
         "<img alt=\"A text file\">",
+        "description: <img alt=\"images/missing.png\">",
         "<img alt=\"A raw remote picture\">",
     ] {
         assert!(page.contains(expected), "missing: {expected}\n{page}");
     }
     assert_eq!(page.matches("href=\"/note?").count(), 5);
     assert_eq!(page.matches(" src=").count(), 5);
+}
+
+#[test]
+fn an_embedded_image_is_not_its_own_description() {
+    let text = format!("![](data:image/png;base64,{})", "A".repeat(10_000));
+    let page = render::document_page(Document::new("test.md", text));
+    assert!(page.contains("<p><img alt=\"Image\"></p>"), "{page}");
 }
