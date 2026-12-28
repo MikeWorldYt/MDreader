@@ -13,6 +13,20 @@ const CHECKBOXES: &[&str] = &[
     "<input disabled=\"\" type=\"checkbox\" checked=\"\"/>",
 ];
 
+const CLASSES: &[(&str, &[&str])] = &[
+    (
+        "blockquote",
+        &[
+            "markdown-alert-note",
+            "markdown-alert-tip",
+            "markdown-alert-important",
+            "markdown-alert-warning",
+            "markdown-alert-caution",
+        ],
+    ),
+    ("p", &["alert-title"]),
+];
+
 /// Returns `None` when the HTML is nested too deeply to be parsed in reasonable time.
 pub fn clean(html: &str) -> Option<String> {
     let tags = document_tags();
@@ -38,5 +52,8 @@ fn builder() -> Builder<'static> {
         .add_tag_attributes("th", ["style"])
         .filter_style_properties(HashSet::from(["text-align"]))
         .url_schemes(HashSet::from(["http", "https", "mailto"]));
+    for (tag, classes) in CLASSES {
+        builder.add_allowed_classes(*tag, *classes);
+    }
     builder
 }

@@ -1,13 +1,35 @@
 //! Converts Markdown to HTML. The result may contain raw HTML from the file and is not safe yet.
 
-use pulldown_cmark::{Options, Parser, html};
+use pulldown_cmark::{BlockQuoteKind, Event, Options, Parser, Tag, html};
 
 const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_TASKLISTS)
-    .union(Options::ENABLE_STRIKETHROUGH);
+    .union(Options::ENABLE_STRIKETHROUGH)
+    .union(Options::ENABLE_GFM);
 
 pub fn to_html(text: &str) -> String {
     let mut output = String::with_capacity(text.len() * 3 / 2);
-    html::push_html(&mut output, Parser::new_ext(text, OPTIONS));
+    push_events(&mut output, Parser::new_ext(text, OPTIONS).collect());
     output
+}
+
+fn push_events(output: &mut String, events: Vec<Event>) {
+    html::push_html(output, events.into_iter().flat_map(with_alert_title));
+}
+
+/// The parser marks an alert only with a class, but its type must also be readable.
+fn with_alert_title(event: Event) -> impl Iterator<Item = Event> {
+    let title = match &event {
+        Event::Start(Tag::BlockQuote(Some(kind))) => Some(match kind {
+            BlockQuoteKind::Note => "Note",
+            BlockQuoteKind::Tip => "Tip",
+            BlockQuoteKind::Important => "Important",
+            BlockQuoteKind::Warning => "Warning",
+            BlockQuoteKind::Caution => "Caution",
+        }),
+        _ => None,
+    };
+    let title =
+        title.map(|title| Event::Html(format!("<p class=\"alert-title\">{title}</p>\n").into()));
+    std::iter::once(event).chain(title)
 }
