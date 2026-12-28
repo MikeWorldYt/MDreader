@@ -18,6 +18,11 @@ pub const UNREGISTERED: &str = "MDreader is no longer in the \"Open with\" list.
 
 You can now delete mdreader.exe.";
 
+const SETUP_UNFINISHED: &str = "MDreader could not finish changing the registry. \
+Some of the changes may have been made.
+
+Run the same command again to complete them.";
+
 const CANNOT_SHOW: &str = "MDreader cannot show the document.";
 const NO_WEBVIEW2: &str = "MDreader needs the Microsoft Edge WebView2 Runtime, \
 which is not installed or cannot be used.
@@ -61,7 +66,7 @@ pub fn show_setup_done(text: &str) {
 }
 
 pub fn show_setup_error(error: &dyn Error) {
-    error_message("The registry could not be changed.", error).show();
+    error_message(SETUP_UNFINISHED, error).show();
 }
 
 fn error_message(problem: &str, error: &dyn Error) -> MessageDialog {
