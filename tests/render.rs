@@ -42,6 +42,41 @@ fn basic_markdown_is_formatted() {
 }
 
 #[test]
+fn extended_markdown_is_formatted() {
+    let page = render_fixture("sample.md");
+    assert_contains(
+        &page,
+        &[
+            "<main>\n<details class=\"metadata\">\n<summary>Metadata</summary>\n\
+             <pre><code>title: Backup guide\nauthor: Ana Muñoz\ntags: [backup, windows]\n\
+             </code></pre>\n</details>\n<h1",
+            "<del><code>xcopy</code></del>",
+            "<th style=\"text-align:right\">Default</th>",
+            "<td style=\"text-align:center\">yes</td>",
+            "<th>Code</th>",
+            "<h3 id=\"options\">Options</h3>",
+            "<h3 id=\"options-1\">Options</h3>",
+            "<summary>Why not a cloud folder?</summary>\n<p>A cloud folder is <em>",
+        ],
+    );
+    for (class, title) in [
+        ("note", "Note"),
+        ("tip", "Tip"),
+        ("important", "Important"),
+        ("warning", "Warning"),
+        ("caution", "Caution"),
+    ] {
+        let expected = format!(
+            "<blockquote class=\"markdown-alert-{class}\">\n<p class=\"alert-title\">{title}</p>\n<p>"
+        );
+        assert_contains(&page, &[&expected]);
+    }
+    assert_eq!(page.matches("<input").count(), 6);
+    assert_eq!(page.matches("disabled=\"\"").count(), 6);
+    assert_eq!(page.matches("checked=\"\"").count(), 2);
+}
+
+#[test]
 fn footnotes_are_numbered_by_reference_and_linked_both_ways() {
     let page = render_text(
         "[^b]: Second, see [^c].\n[^unused]: Unused.\n[^c]: Third.\n[^A]: First.\n\n\
@@ -98,6 +133,23 @@ fn heading_ids_are_unique_and_written_as_on_github() {
             "snake_case-x"
         ]
     );
+}
+
+#[test]
+fn every_link_inside_the_samples_has_a_target() {
+    for name in ["sample.md", "sample.mdx"] {
+        let page = render_fixture(name);
+        let targets: Vec<&str> = page
+            .split("href=\"#")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        assert!(!targets.is_empty());
+        for target in targets {
+            let id = format!("id=\"{target}\"");
+            assert_eq!(page.matches(&id).count(), 1, "{name}: {target}");
+        }
+    }
 }
 
 #[test]
