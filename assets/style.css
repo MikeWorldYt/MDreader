@@ -262,6 +262,14 @@ img:not([src]) {
   color: var(--muted);
 }
 
+img:not([src], [alt]) {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  vertical-align: bottom;
+}
+
 .screen {
   display: flex;
   flex-direction: column;
@@ -281,6 +289,12 @@ img:not([src]) {
   padding: 8px 16px;
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+.notice::before {
+  content: "\2139";
+  margin-right: 8px;
+  color: var(--note);
 }
 
 .path, .hint {
