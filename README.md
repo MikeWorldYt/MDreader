@@ -6,7 +6,11 @@ A small, read-only viewer for `.md` and `.mdx` files on Windows 10. One file, on
 - MDX components are shown as code and never run.
 - Documents are untrusted: no scripts, and nothing is loaded from the network.
 
-Keys: `Ctrl+O` open, `F5` reload, `Ctrl+F` find, `Ctrl+P` print, `Ctrl+W` close.
+Keys: `Ctrl+O` open, `F5` reload, `Ctrl+F` find, `Ctrl+P` print, `Ctrl+W` close. The theme follows Windows.
+
+| Markdown | MDX |
+|---|---|
+| ![A Markdown file with headings, footnotes and alerts](docs/screenshots/markdown.png) | ![An MDX file with its code shown, not run](docs/screenshots/mdx.png) |
 
 ## Build
 
