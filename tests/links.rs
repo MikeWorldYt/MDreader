@@ -36,3 +36,20 @@ fn names_escaped_as_windows_1252_are_found() {
         assert!(!page.contains("href="), "{hostile}\n{page}");
     }
 }
+
+#[test]
+fn named_anchors_are_targets() {
+    for (written, expected) in [
+        ("<a name=\"top\"></a>", "<a id=\"top\""),
+        ("<A NAME=top></A>", "<a id=\"top\""),
+        ("<a name='x' id=\"y\"></a>", "<a id=\"y\""),
+        (
+            "<a name='\"><img src=x>'></a>",
+            "<a id=\"&quot;&gt;&lt;img src=x&gt;\"",
+        ),
+    ] {
+        let page = content(written);
+        assert!(page.contains(expected), "{written}\n{page}");
+        assert!(!page.contains("name=") && !page.contains("<img"), "{page}");
+    }
+}

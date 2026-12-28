@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use ammonia::Builder;
 
-use super::{links, nesting};
+use super::{anchors, links, nesting};
 use crate::document::local_path::Folder;
 
 /// Exactly what the Markdown parser writes for task lists. Any other `<input>` is removed.
@@ -43,7 +43,8 @@ pub fn clean(html: &str, folder: Option<Folder>) -> Option<String> {
     let mut builder = builder();
     let links = links::Rewriter::new(folder);
     builder.attribute_filter(move |_, name, value| links.attribute(name, value));
-    Some(builder.clean(&balanced).to_string())
+    let html = anchors::complete(&balanced);
+    Some(builder.clean(&html).to_string())
 }
 
 /// Tags a document may use in raw HTML.

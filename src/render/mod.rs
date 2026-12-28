@@ -1,5 +1,6 @@
 //! Turns a file into the final HTML page: the document, or a screen explaining its absence.
 
+mod anchors;
 mod footnotes;
 mod front_matter;
 mod headings;
