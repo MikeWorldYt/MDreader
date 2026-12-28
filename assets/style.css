@@ -93,6 +93,31 @@ li > input, li > p:first-child > input {
   vertical-align: -1px;
 }
 
+input[type="checkbox"] {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--muted);
+  border-radius: 3px;
+  print-color-adjust: exact;
+}
+
+input[type="checkbox"]:checked {
+  border-color: var(--link);
+  background: var(--link);
+}
+
+input[type="checkbox"]:checked::before {
+  content: "";
+  display: block;
+  width: 3px;
+  height: 7px;
+  margin: 1px auto 0;
+  border: solid var(--background);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
 a {
   color: var(--link);
 }
@@ -158,6 +183,10 @@ pre code {
   font: 600 12px/1 "Segoe UI", system-ui, sans-serif;
 }
 
+.mdx:has(+ .mdx) {
+  margin-bottom: 4px;
+}
+
 table {
   display: block;
   width: max-content;
@@ -181,6 +210,10 @@ summary {
   cursor: pointer;
 }
 
+details:not(.metadata)[open] > summary {
+  margin-bottom: 8px;
+}
+
 .metadata {
   color: var(--muted);
   font-size: 14px;
@@ -202,7 +235,7 @@ sup {
   font-size: 14px;
 }
 
-.footnotes li > :last-child {
+.footnotes p, .footnotes li > :last-child {
   margin-bottom: 8px;
 }
 
