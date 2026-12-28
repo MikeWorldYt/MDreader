@@ -108,6 +108,7 @@ fn is_ordinary_name(name: &str) -> bool {
 }
 
 /// The folder of a document, where its relative paths start.
+#[derive(Clone)]
 pub struct Folder(PathBuf);
 
 impl Folder {
@@ -138,6 +139,23 @@ impl Folder {
         // The type is checked again, because a short name such as `A~1.MD` can hide another.
         (is_same_drive && has_type(&target, kind) && target.is_file())
             .then(|| without_verbatim_prefix(target))
+    }
+
+    /// Whether a path leads to the note called `name` in this folder. Judges only the text.
+    pub fn is_note(&self, relative: &str, name: &str) -> bool {
+        checked(relative, Kind::Note).is_some_and(|relative| {
+            let mut target = self.0.clone();
+            for component in relative.components() {
+                match component {
+                    Component::ParentDir => {
+                        target.pop();
+                    }
+                    _ => target.push(component),
+                }
+            }
+            let comparable = |path: &Path| path.to_string_lossy().to_lowercase();
+            comparable(&target) == comparable(&self.0.join(name))
+        })
     }
 
     /// The relative path of a file from `find`, which is the same for every way to write it.

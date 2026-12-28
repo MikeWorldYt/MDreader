@@ -16,7 +16,6 @@ mod tags;
 
 use std::path::Path;
 
-use crate::document::local_path::Folder;
 use crate::document::{Document, Notice, load};
 
 /// About one second in a release build, the longest the window waits for its first page.
@@ -44,7 +43,7 @@ pub fn document_page(mut document: Document) -> String {
         return page::plain_text(&document);
     }
     let html = markdown::to_html(document.text(), document.is_mdx());
-    match sanitize::clean(&html, Folder::of(document.path())) {
+    match sanitize::clean(&html, &document) {
         Some(content) => page::document(&document, &content),
         None => {
             document.add_notice(Notice::TooDeeplyNested);

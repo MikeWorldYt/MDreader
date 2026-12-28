@@ -100,3 +100,25 @@ fn nothing_inside_a_link_hides_its_tooltip() {
     );
     assert!(page.contains("<b lang=\"es\">b</b>") && page.contains("title=\"kept\""));
 }
+
+#[test]
+fn links_to_a_place_in_the_same_file_stay_in_the_window() {
+    for written in [
+        "links.md#a%20b",
+        "./LINKS.md#a%20b",
+        "notes/../links.md?x#a%20b",
+        r"..\\fixtures\links.md#a%20b",
+    ] {
+        let page = content(&format!("[a]({written})"));
+        assert!(page.contains("href=\"#a%20b\""), "{written}\n{page}");
+    }
+    for (written, expected) in [
+        ("links.md", "href=\"/note?p=links.md\""),
+        ("notes/links.md#a", "href=\"/note?p=notes/links.md\""),
+        ("../links.md#a", "href=\"/note?p=../links.md\""),
+        ("links.mdx#a", "href=\"/note?p=links.mdx\""),
+    ] {
+        let page = content(&format!("[a]({written})"));
+        assert!(page.contains(expected), "{written}\n{page}");
+    }
+}

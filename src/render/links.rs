@@ -8,6 +8,7 @@ use pulldown_cmark::{CowStr, Event, Tag, TagEnd};
 use url::{ParseError, Url};
 
 use super::images::Images;
+use crate::document::Document;
 use crate::document::local_path::{self, Folder, Kind};
 use crate::local_url;
 
@@ -16,7 +17,12 @@ const MAX_DESCRIPTION: usize = 200;
 
 pub const SCHEMES: [&str; 3] = ["http", "https", "mailto"];
 
-pub struct Rewriter(Mutex<State>);
+pub struct Rewriter {
+    folder: Option<Folder>,
+    /// File name of the document.
+    name: String,
+    state: Mutex<State>,
+}
 
 struct State {
     images: Images,
@@ -25,22 +31,27 @@ struct State {
 }
 
 impl Rewriter {
-    pub fn new(folder: Option<Folder>) -> Self {
-        Self(Mutex::new(State {
-            images: Images::new(folder),
-            address: None,
-        }))
+    pub fn new(document: &Document) -> Self {
+        let folder = Folder::of(document.path());
+        Self {
+            folder: folder.clone(),
+            name: document.name(),
+            state: Mutex::new(State {
+                images: Images::new(folder),
+                address: None,
+            }),
+        }
     }
 
     /// Runs on every attribute that is left after sanitising, so it also covers raw HTML.
     pub fn attribute<'a>(&self, tag: &str, name: &str, value: &'a str) -> Option<Cow<'a, str>> {
-        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         match (tag, name) {
             ("a", "href") => {
                 // The sanitiser has already removed every scheme that is not allowed.
                 let web = Url::parse(value).ok().map(String::from);
                 state.address = Some(web.clone().unwrap_or_else(|| value.to_owned()));
-                web.map(Cow::from).or_else(|| local_link(value))
+                web.map(Cow::from).or_else(|| self.local_link(value))
             }
             // `anchors.rs` puts it after the address.
             ("a", "title") => tooltip(state.address.take(), value),
@@ -48,6 +59,22 @@ impl Rewriter {
             (_, "src") => state.images.address(&relative_path(value)?).map(Cow::from),
             _ => Some(value.into()),
         }
+    }
+
+    fn local_link<'a>(&self, value: &'a str) -> Option<Cow<'a, str>> {
+        if value.starts_with('#') {
+            return Some(value.into());
+        }
+        let path = relative_path(value)?;
+        if let (Some(at), Some(folder)) = (value.find('#'), &self.folder)
+            && folder.is_note(&path, &self.name)
+        {
+            // A place in this document, which needs no new window.
+            return Some(value[at..].into());
+        }
+        // A missing note is reported on click, because it may be created until then.
+        local_path::is_allowed(&path, Kind::Note)
+            .then(|| local_url::write(local_url::NOTE, &path).into())
     }
 }
 
@@ -58,16 +85,6 @@ fn tooltip(address: Option<String>, title: &str) -> Option<Cow<'_, str>> {
         Some(address) => Some(format!("{address}\n{title}").into()),
         None => (!title.is_empty()).then(|| title.into()),
     }
-}
-
-fn local_link(value: &str) -> Option<Cow<'_, str>> {
-    if value.starts_with('#') {
-        return Some(value.into());
-    }
-    let path = relative_path(value)?;
-    // A missing note is reported on click, because it may be created until then.
-    local_path::is_allowed(&path, Kind::Note)
-        .then(|| local_url::write(local_url::NOTE, &path).into())
 }
 
 /// `None` for addresses with a scheme. Others, such as `//host/x`, are left to the path check.
