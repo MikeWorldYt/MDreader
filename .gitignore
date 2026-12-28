@@ -1,0 +1,4 @@
+target/
+spec/
+.claude/
+CLAUDE.md
