@@ -3,6 +3,7 @@
 
 use std::convert::Infallible;
 use std::error::Error;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -10,15 +11,21 @@ use std::time::{Duration, Instant};
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 
-use crate::{dialog, view};
+use url::Url;
+
+use crate::document::local_path::{Folder, Kind};
+use crate::{dialog, shell, view};
 
 /// The window normally waits for its first page, but not longer than this.
 const LONGEST_WAIT: Duration = Duration::from_secs(1);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppEvent {
     PageLoaded,
     OpenFile,
+    /// A path relative to the current file, as written in the document.
+    OpenNote(String),
+    OpenWeb(Url),
     Close,
 }
 
@@ -75,6 +82,16 @@ pub fn run(path: Option<PathBuf>) -> Result<Infallible, Box<dyn Error>> {
                     }
                 }
             }
+            Event::UserEvent(AppEvent::OpenNote(relative)) => {
+                if let Err(error) = open_note(current.get().as_deref(), &relative) {
+                    dialog::show_link_error(view.window(), &error);
+                }
+            }
+            Event::UserEvent(AppEvent::OpenWeb(url)) => {
+                if let Err(error) = shell::open_web(&url) {
+                    dialog::show_link_error(view.window(), &error);
+                }
+            }
             Event::UserEvent(AppEvent::Close)
             | Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
@@ -83,6 +100,14 @@ pub fn run(path: Option<PathBuf>) -> Result<Infallible, Box<dyn Error>> {
             _ => {}
         }
     })
+}
+
+fn open_note(current: Option<&Path>, relative: &str) -> io::Result<()> {
+    let note = current
+        .and_then(Folder::of)
+        .and_then(|folder| folder.find(relative, Kind::Note))
+        .ok_or_else(|| io::Error::other("The note does not exist or is not a local file."))?;
+    shell::open_note(&note)
 }
 
 fn window_title(path: Option<&Path>) -> String {

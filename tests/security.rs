@@ -6,6 +6,7 @@ use mdreader::document::Document;
 use mdreader::render;
 use mdreader::view::navigation::{Decision, decide};
 use mdreader::view::protocol::respond;
+use url::Url;
 use wry::http::Uri;
 
 fn fixture(name: &str) -> PathBuf {
@@ -149,17 +150,23 @@ fn only_the_page_itself_may_be_navigated_to() {
         assert_eq!(decide(url, false), Decision::Allow, "{url}");
     }
     for url in [
-        "http://mdreader.localhost.evil.com/",
-        "http://mdreader.localhost@evil.com/",
         "http://user:pass@mdreader.localhost/",
         "http://mdreader.localhost:8080/",
         "https://mdreader.localhost/",
-        "http://evil.com/#http://mdreader.localhost/",
         "http://mdreader.localhost/style.css",
         "http://mdreader.localhost/?q=1",
         "http://mdreader.localhost//evil.com",
-        "https://example.com/",
+        "http://mdreader.localhost/img?p=a.svg",
+        "http://mdreader.localhost/note",
+        "http://mdreader.localhost/note?q=a.md",
+        "http://mdreader.localhost/note/?p=a.md",
+        "http://mdreader.localhost:8080/note?p=a.md",
+        "https://mdreader.localhost/note?p=a.md",
+        "mdreader://localhost/note?p=a.md",
+        "ftp://example.com/",
         "file:///C:/Windows/win.ini",
+        "file://server/share/a.md",
+        "\\\\server\\share\\a.md",
         "javascript:alert(1)",
         "data:text/html,x",
         "about:blank",
@@ -170,6 +177,32 @@ fn only_the_page_itself_may_be_navigated_to() {
         assert_eq!(decide(url, false), Decision::Deny, "{url}");
         assert_eq!(decide(url, true), Decision::Deny, "{url}");
     }
+}
+
+#[test]
+fn addresses_that_look_like_the_page_are_ordinary_web_links() {
+    for url in [
+        "https://example.com/a?b=c#d",
+        "mailto:a@b.c",
+        "http://mdreader.localhost.evil.com/note?p=a.md",
+        "http://mdreader.localhost@evil.com/",
+        "http://evil.com/#http://mdreader.localhost/",
+        "http://xmdreader.localhost/open",
+    ] {
+        let expected = Decision::OpenWeb(Url::parse(url).expect("valid address"));
+        assert_eq!(decide(url, false), expected, "{url}");
+        assert_eq!(decide(url, true), expected, "{url}");
+    }
+}
+
+#[test]
+fn note_links_carry_the_decoded_path() {
+    let url = "http://mdreader.localhost/note?p=..%2Fa%20b/%C3%B1.md";
+    assert_eq!(
+        decide(url, false),
+        Decision::OpenNote("../a b/ñ.md".to_owned())
+    );
+    assert_eq!(decide(url, true), Decision::Deny);
 }
 
 #[test]

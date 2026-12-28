@@ -6,4 +6,5 @@ pub mod dialog;
 pub mod document;
 mod local_url;
 pub mod render;
+mod shell;
 pub mod view;

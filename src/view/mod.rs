@@ -90,13 +90,13 @@ fn build_webview(
         )
         .with_navigation_handler(move |url| {
             match navigation::decide(&url, navigation_file.is_none()) {
-                Decision::Allow => true,
-                Decision::OpenFile => {
-                    send(&open_proxy, AppEvent::OpenFile);
-                    false
-                }
-                Decision::Deny => false,
+                Decision::Allow => return true,
+                Decision::OpenFile => send(&open_proxy, AppEvent::OpenFile),
+                Decision::OpenNote(path) => send(&open_proxy, AppEvent::OpenNote(path)),
+                Decision::OpenWeb(url) => send(&open_proxy, AppEvent::OpenWeb(url)),
+                Decision::Deny => {}
             }
+            false
         })
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_download_started_handler(|_, _| false)
