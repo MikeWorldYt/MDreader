@@ -3,6 +3,7 @@
 mod keys;
 pub mod navigation;
 pub mod protocol;
+mod server;
 
 use std::env;
 use std::error::Error;
@@ -10,11 +11,12 @@ use std::path::PathBuf;
 
 use tao::dpi::LogicalSize;
 use tao::event_loop::{EventLoop, EventLoopProxy};
-use tao::window::{Window, WindowBuilder};
-use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebView, WebViewBuilder};
+use tao::window::{Theme, Window, WindowBuilder};
+use wry::{NewWindowResponse, PageLoadEvent, RGBA, WebContext, WebView, WebViewBuilder};
 
 use crate::app::{AppEvent, CurrentFile};
 use navigation::Decision;
+use server::Server;
 
 const PAGE_URL: &str = "http://mdreader.localhost/";
 
@@ -45,8 +47,12 @@ impl View {
         &self.window
     }
 
+    pub fn is_visible(&self) -> bool {
+        self.window.is_visible()
+    }
+
     pub fn show(&self) {
-        if !self.window.is_visible() {
+        if !self.is_visible() {
             self.window.set_visible(true);
             self.window.set_focus();
             // Without this the page ignores scroll keys until it is clicked.
@@ -67,7 +73,8 @@ fn build_webview(
     current: &CurrentFile,
 ) -> Result<WebView, Box<dyn Error>> {
     let mut context = WebContext::new(Some(data_folder()?));
-    let (page_file, navigation_file) = (current.clone(), current.clone());
+    let server = Server::start(current.clone())?;
+    let navigation_file = current.clone();
     let (load_proxy, open_proxy) = (proxy.clone(), proxy.clone());
 
     let webview = WebViewBuilder::new_with_web_context(&mut context)
@@ -76,9 +83,11 @@ fn build_webview(
         .with_incognito(true)
         .with_general_autofill_enabled(false)
         .with_hotkeys_zoom(true)
-        .with_custom_protocol(protocol::SCHEME.to_owned(), move |_, request| {
-            protocol::respond(request.uri(), page_file.get().as_deref())
-        })
+        .with_background_color(background(window.theme()))
+        .with_asynchronous_custom_protocol(
+            protocol::SCHEME.to_owned(),
+            move |_, request, responder| server.answer(request.into_parts().0.uri, responder),
+        )
         .with_navigation_handler(move |url| {
             match navigation::decide(&url, navigation_file.is_none()) {
                 Decision::Allow => true,
@@ -99,6 +108,14 @@ fn build_webview(
         .with_url(PAGE_URL)
         .build(window)?;
     Ok(webview)
+}
+
+/// Seen only until the first page is ready. Must match `--background` in the stylesheet.
+fn background(theme: Theme) -> RGBA {
+    match theme {
+        Theme::Dark => (0x1e, 0x1e, 0x1e, 0xff),
+        _ => (0xff, 0xff, 0xff, 0xff),
+    }
 }
 
 fn send(proxy: &EventLoopProxy<AppEvent>, event: AppEvent) {

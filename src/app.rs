@@ -5,11 +5,15 @@ use std::convert::Infallible;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
-use tao::event::{Event, WindowEvent};
+use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 
 use crate::{dialog, view};
+
+/// The window normally waits for its first page, but not longer than this.
+const LONGEST_WAIT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppEvent {
@@ -51,10 +55,17 @@ pub fn run(path: Option<PathBuf>) -> Result<Infallible, Box<dyn Error>> {
     let current = CurrentFile::new(path);
     let view = view::View::new(&event_loop, &title, &current)?;
 
+    let show_at = Instant::now() + LONGEST_WAIT;
+
     event_loop.run(move |event, _, control_flow| {
-        *control_flow = ControlFlow::Wait;
+        *control_flow = if view.is_visible() {
+            ControlFlow::Wait
+        } else {
+            ControlFlow::WaitUntil(show_at)
+        };
         match event {
-            Event::UserEvent(AppEvent::PageLoaded) => view.show(),
+            Event::UserEvent(AppEvent::PageLoaded)
+            | Event::NewEvents(StartCause::ResumeTimeReached { .. }) => view.show(),
             Event::UserEvent(AppEvent::OpenFile) => {
                 if let Some(path) = dialog::pick_file(view.window(), current.get().as_deref()) {
                     let title = window_title(Some(&path));
