@@ -203,3 +203,17 @@ fn raw_text_tags_are_shown_and_hide_nothing() {
     let page = render_text("<div title=\"\n\nStill *here*");
     assert_contains(&page, &["&lt;div title=", "Still <em>here</em>"]);
 }
+
+#[test]
+fn unreferenced_footnotes_that_cite_each_other_are_shown_once() {
+    let page = render_text("Text\n\n[^a]: Self[^a].\n\n[^b]: Left[^c].\n\n[^c]: Right[^b].");
+    assert_eq!(page.matches("<li id=\"fn:").count(), 3, "{page}");
+    for (number, word) in [(1, "Self"), (2, "Left"), (3, "Right")] {
+        let item = format!("<li id=\"fn:{number}\">\n<p>{word}<sup");
+        assert_eq!(page.matches(&item).count(), 1, "{page}");
+    }
+    assert_contains(
+        &page,
+        &["href=\"#fn:1\"", "href=\"#fn:2\"", "href=\"#fn:3\""],
+    );
+}

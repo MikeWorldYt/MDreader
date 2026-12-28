@@ -24,7 +24,9 @@ pub fn move_to_end(events: Vec<Event<'_>>) -> Vec<Event<'_>> {
         if position == numbering.order.len() {
             // Shown after the others, because dropping them would hide part of the file.
             match unreferenced.find(|&index| numbering.references[index] == 0) {
-                Some(index) => numbering.order.push(index),
+                Some(index) => {
+                    numbering.number(index);
+                }
                 None => break,
             }
         }
@@ -109,14 +111,19 @@ impl Numbering {
             .collect()
     }
 
+    /// Queues the definition the first time, so that it is shown only once.
+    fn number(&mut self, index: usize) -> usize {
+        *self.numbers.entry(index).or_insert_with(|| {
+            self.order.push(index);
+            self.order.len()
+        })
+    }
+
     fn reference<'a>(&mut self, label: &str) -> Event<'a> {
         let Some(&index) = self.by_label.get(&label.to_lowercase()) else {
             return Event::Text(format!("[^{label}]").into());
         };
-        let number = *self.numbers.entry(index).or_insert_with(|| {
-            self.order.push(index);
-            self.order.len()
-        });
+        let number = self.number(index);
         self.references[index] += 1;
         let id = match self.references[index] {
             1 => format!("fnref:{number}"),
