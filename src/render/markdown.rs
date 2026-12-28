@@ -2,7 +2,7 @@
 
 use pulldown_cmark::{BlockQuoteKind, Event, Options, Parser, Tag, html};
 
-use super::{footnotes, front_matter, headings};
+use super::{footnotes, front_matter, headings, mdx};
 
 const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_TASKLISTS)
@@ -10,13 +10,19 @@ const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_FOOTNOTES)
     .union(Options::ENABLE_GFM);
 
-pub fn to_html(text: &str) -> String {
+pub fn to_html(text: &str, is_mdx: bool) -> String {
     let mut output = String::with_capacity(text.len() * 3 / 2);
     let (yaml, body) = front_matter::split(text);
     if let Some(yaml) = yaml {
         output.push_str(&front_matter::section(yaml));
     }
-    push_events(&mut output, Parser::new_ext(body, OPTIONS).collect());
+    if is_mdx {
+        let body = mdx::fence_blocks(body);
+        let events = mdx::show_tags(Parser::new_ext(&body, OPTIONS));
+        push_events(&mut output, events);
+    } else {
+        push_events(&mut output, Parser::new_ext(body, OPTIONS).collect());
+    }
     output
 }
 

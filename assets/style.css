@@ -146,6 +146,14 @@ pre code {
   padding: 0;
 }
 
+.mdx::before {
+  content: "MDX";
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font: 600 12px/1 "Segoe UI", system-ui, sans-serif;
+}
+
 table {
   display: block;
   width: max-content;

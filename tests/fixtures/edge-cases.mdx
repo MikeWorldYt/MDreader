@@ -1,0 +1,83 @@
+import Alone from './alone'
+# Heading after an import
+
+important words are not an import, and neither is the next paragraph.
+
+exported goods stay text.
+
+export function Chart({ data }) {
+  const label = `a ``` run of backticks`;
+
+  if (data) {
+
+    return <Bar items={data.map((item) => ({ ...item, big: item.size > 10 }))} />
+  }
+}
+
+Text after the function with *emphasis*.
+
+export const open = "("
+
+## Still a heading
+
+~~~js
+import kept from 'tilde'
+
+<Kept />
+~~~
+
+> ```js
+> import quoted from 'fence'
+>
+> <Quoted />
+
+<AfterQuote />
+
+- ```js
+  import listed from 'fence'
+
+  <Listed />
+  ```
+
+- item with a component
+
+  <Nested value={() => 1}>
+    child
+  </Nested>
+
+  still in the item
+
+1. numbered
+
+       <IndentedCode />
+
+<>
+
+Inside a fragment
+
+</>
+
+{
+  [1, 2].map((n) => <li key={n}>{n}</li>)
+}
+
+<!-- a comment is not dropped -->
+
+<style>{`.hidden { display: none }`}</style>
+
+<iframe src="https://example.com/embed" title="video"></iframe>
+
+<motion.div animate={{ x: 1 }}>moving</motion.div>
+
+> <InQuote prop="1" />
+
+Inline <Icon name="star" /> and <video src="a.mp4"> and <!-- hidden --> here.
+
+<div>
+<Mixed />
+plain
+</div>
+
+<https://example.com/autolink>
+
+<Last unclosed={

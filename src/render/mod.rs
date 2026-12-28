@@ -4,6 +4,7 @@ mod footnotes;
 mod front_matter;
 mod headings;
 mod markdown;
+mod mdx;
 mod nesting;
 mod page;
 mod sanitize;
@@ -25,7 +26,7 @@ pub fn page_for(path: Option<&Path>) -> String {
 }
 
 pub fn document_page(document: &Document) -> String {
-    let html = markdown::to_html(&document.text);
+    let html = markdown::to_html(&document.text, document.is_mdx());
     match sanitize::clean(&html) {
         Some(content) => page::document(&document.name, &content),
         None => page::plain_text(

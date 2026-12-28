@@ -180,3 +180,24 @@ fn additions_to_the_allowlist_stay_narrow() {
     assert_eq!(page.matches("style=").count(), 1);
     assert!(page.contains("href=\"mailto:a@b.c\""));
 }
+
+#[test]
+fn hostile_content_stays_text_in_mdx_and_front_matter() {
+    let hostile = "</code></pre><script>alert(1)</script><img src=x onerror=alert(2)>";
+    for text in [
+        format!("---\ntitle: {hostile}\n---\n"),
+        format!("<Name>{hostile}</Name>"),
+        format!("- a\n\n  <div>{hostile}</div>"),
+        format!("export const a = `{hostile}`"),
+    ] {
+        let page = render::document_page(&Document {
+            name: "test.mdx".to_owned(),
+            text,
+        });
+        assert!(
+            !page.contains("<script") && !page.contains("<img"),
+            "{page}"
+        );
+        assert!(page.contains("alert(1)"), "{page}");
+    }
+}

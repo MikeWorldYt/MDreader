@@ -28,6 +28,7 @@ const CLASSES: &[(&str, &[&str])] = &[
     ("details", &["metadata"]),
     ("div", &["footnotes"]),
     ("p", &["alert-title"]),
+    ("pre", &["mdx"]),
     ("sup", &["footnote-reference"]),
 ];
 
