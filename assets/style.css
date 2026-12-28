@@ -61,7 +61,7 @@ main > :first-child {
   margin-top: 0;
 }
 
-p, ul, ol, blockquote, pre {
+p, ul, ol, blockquote, pre, table {
   margin: 0 0 16px;
 }
 
@@ -71,6 +71,15 @@ ul, ol {
 
 li > ul, li > ol {
   margin-bottom: 0;
+}
+
+li:has(> input, > p:first-child > input) {
+  list-style: none;
+}
+
+li > input, li > p:first-child > input {
+  margin: 0 8px 0 -24px;
+  vertical-align: -1px;
 }
 
 a {
@@ -107,6 +116,25 @@ pre {
 
 pre code {
   padding: 0;
+}
+
+table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  border-collapse: collapse;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+
+th, td {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+}
+
+th {
+  background: var(--code-background);
+  font-weight: 600;
 }
 
 hr {
