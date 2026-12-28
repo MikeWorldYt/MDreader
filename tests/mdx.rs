@@ -159,3 +159,19 @@ fn line_endings_do_not_matter() {
     assert_eq!(blocks(&unix), blocks(&windows));
     assert_eq!(blocks(&unix), 10);
 }
+
+#[test]
+fn component_blocks_continue_through_their_code_fences() {
+    for code in [
+        "<Tab>\n```js\na\n\n*b*\n```\n</Tab>",
+        "<Tab>\n      ~~~~\n      a\n\n      ~~~\n\n      ~~~~\n</Tab>",
+        "<Tab>\n- ```\n  a\n\n  ```\n~~~\n\n~~~\n</Tab>",
+    ] {
+        let page = render_mdx(&format!("{code}\n\n*after*"));
+        assert!(page.contains(&code_block(code)), "{page}");
+        assert!(page.contains("<em>after</em>"), "{page}");
+    }
+    let page = render_mdx("<Tab>\n~~~js\n</Tab>\n\n*after*");
+    assert!(page.contains(&code_block("<Tab>\n~~~js\n</Tab>")), "{page}");
+    assert!(page.contains("<em>after</em>"), "{page}");
+}

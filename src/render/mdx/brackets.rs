@@ -1,14 +1,53 @@
 //! Finds where a code block ends. `import` and `export` blocks may contain blank lines, so
-//! their brackets are counted.
+//! their brackets are counted. Components may contain code fences with blank lines.
+
+use std::collections::HashMap;
+
+use super::fence::Fence;
 
 pub fn is_blank(line: &str) -> bool {
     line.trim().is_empty()
 }
 
-pub fn next_blank(lines: &[&str], start: usize) -> usize {
+fn next_blank(lines: &[&str], start: usize) -> usize {
     (start..lines.len())
         .find(|&index| is_blank(lines[index]))
         .unwrap_or(lines.len())
+}
+
+/// Finds the end of component blocks.
+#[derive(Default)]
+pub struct Components {
+    /// Shortest fence of each marker known to stay open up to the end of the file, so that
+    /// many open fences do not take quadratic time.
+    unclosed: HashMap<char, usize>,
+}
+
+impl Components {
+    /// First blank line outside code fences. A fence that never closes does not count, so
+    /// that it does not turn the rest of the file into code.
+    pub fn end(&mut self, lines: &[&str], start: usize) -> usize {
+        let mut index = start;
+        while index < lines.len() && !is_blank(lines[index]) {
+            index = self.fence_end(lines, index).unwrap_or(index) + 1;
+        }
+        index
+    }
+
+    fn fence_end(&mut self, lines: &[&str], start: usize) -> Option<usize> {
+        // Children of a component may be indented to any depth. A quote ends at a blank line.
+        let line = lines[start].trim();
+        let fence = Fence::opened_by(line).filter(|_| !line.starts_with('>'))?;
+        let unclosed = self.unclosed.entry(fence.marker).or_insert(usize::MAX);
+        if fence.length >= *unclosed {
+            return None;
+        }
+        let end = (start + 1..lines.len()).find(|&index| fence.closed_by(lines[index].trim()));
+        if end.is_none() {
+            *unclosed = fence.length;
+        }
+        end
+    }
 }
 
 /// Bracket depth before each line, and the lowest depth at any later blank line or the end.

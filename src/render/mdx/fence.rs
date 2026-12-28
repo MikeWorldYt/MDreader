@@ -1,8 +1,8 @@
 //! Tracks the author's code fences line by line, so that code inside them is left alone.
 
 pub struct Fence {
-    marker: char,
-    length: usize,
+    pub marker: char,
+    pub length: usize,
     /// Column where the content of the enclosing list item starts; 0 outside lists.
     indent: usize,
     quoted: bool,

@@ -2,12 +2,13 @@
 //! because Markdown would format the text inside them.
 
 use super::MARKER;
-use super::brackets::{Brackets, is_blank, next_blank};
+use super::brackets::{Brackets, Components, is_blank};
 use super::fence::{Fence, indent_of};
 
 pub fn fence_blocks(text: &str) -> String {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let brackets = Brackets::count(&lines);
+    let mut components = Components::default();
     let mut output = String::with_capacity(text.len() * 9 / 8);
     let mut fence: Option<Fence> = None;
     let mut at_block_start = true;
@@ -27,7 +28,7 @@ pub fn fence_blocks(text: &str) -> String {
         } else if let Some(kind) = at_block_start.then(|| code_kind(line)).flatten() {
             let end = match kind {
                 Kind::Module => brackets.module_end(&lines, index),
-                Kind::Jsx => next_blank(&lines, index),
+                Kind::Jsx => components.end(&lines, index),
             };
             push_fenced(&mut output, &lines[index..end]);
             index = end;
