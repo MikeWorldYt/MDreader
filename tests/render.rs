@@ -204,6 +204,25 @@ fn raw_text_tags_are_shown_and_hide_nothing() {
 }
 
 #[test]
+fn unclosed_comments_are_shown_and_hide_nothing() {
+    for text in [
+        "<div>\n<!-- note\n\nmore -->\n</div>\n\n*after*",
+        "<div>\n<?note\n\nmore\n</div>\n\n*after*",
+        "<div><!-- note\n\n*after*",
+        "- <!-- note\n\n*after*",
+        "> <!-- note\n\n*after*",
+    ] {
+        let page = render_text(text);
+        assert_contains(&page, &["note", "<em>after</em>"]);
+    }
+    let page = render_text("First\n\n<!-- never closed\n\nLast > line");
+    assert_contains(&page, &["&lt;!-- never closed\n\nLast &gt; line"]);
+
+    let page = render_text("<div>\n<!-- hidden\nnote > --> shown\n</div>\n\n<!-- a\n\nb -->");
+    assert!(page.contains("shown") && !page.contains("hidden") && !page.contains("&lt;!--"));
+}
+
+#[test]
 fn unreferenced_footnotes_that_cite_each_other_are_shown_once() {
     let page = render_text("Text\n\n[^a]: Self[^a].\n\n[^b]: Left[^c].\n\n[^c]: Right[^b].");
     assert_eq!(page.matches("<li id=\"fn:").count(), 3, "{page}");
