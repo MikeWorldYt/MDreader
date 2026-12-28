@@ -43,9 +43,13 @@ Close every MDreader window first.
 
 ```powershell
 $folder = "$env:LOCALAPPDATA\Programs\MDreader"
-Start-Process "$folder\mdreader.exe" --unregister -Wait
-Remove-Item -Recurse $folder
-Remove-Item -Recurse "$env:LOCALAPPDATA\MDreader"
+$result = Start-Process "$folder\mdreader.exe" --unregister -Wait -PassThru
+if ($result.ExitCode -eq 0) {
+    Remove-Item -Recurse $folder
+    Remove-Item -Recurse "$env:LOCALAPPDATA\MDreader"
+}
 ```
+
+If MDreader reports an error, nothing is deleted: run the same commands again.
 
 The last folder holds the data of WebView2. If MDreader was the default program, choose another one the next time you open a file.
