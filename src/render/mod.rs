@@ -13,7 +13,7 @@ mod tags;
 
 use std::path::Path;
 
-use crate::document::{Document, load};
+use crate::document::{Document, Notice, load};
 
 /// Reads the file on every call, which is what makes F5 a reload from disk.
 pub fn page_for(path: Option<&Path>) -> String {
@@ -21,19 +21,18 @@ pub fn page_for(path: Option<&Path>) -> String {
         return page::empty();
     };
     match load(path) {
-        Ok(document) => document_page(&document),
+        Ok(document) => document_page(document),
         Err(error) => page::error(path, &error),
     }
 }
 
-pub fn document_page(document: &Document) -> String {
-    let html = markdown::to_html(&document.text, document.is_mdx());
+pub fn document_page(mut document: Document) -> String {
+    let html = markdown::to_html(document.text(), document.is_mdx());
     match sanitize::clean(&html) {
-        Some(content) => page::document(&document.name, &content),
-        None => page::plain_text(
-            &document.name,
-            &document.text,
-            "Too deeply nested to format. Shown as plain text.",
-        ),
+        Some(content) => page::document(&document, &content),
+        None => {
+            document.add_notice(Notice::TooDeeplyNested);
+            page::plain_text(&document)
+        }
     }
 }

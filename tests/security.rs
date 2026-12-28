@@ -15,10 +15,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn render_text(text: &str) -> String {
-    render::document_page(&Document {
-        name: "test.md".to_owned(),
-        text: text.to_owned(),
-    })
+    render::document_page(Document::new("test.md", text))
 }
 
 fn content(page: &str) -> &str {
@@ -71,11 +68,8 @@ fn code_blocks_stay_text() {
 
 #[test]
 fn file_names_and_paths_are_escaped() {
-    let page = render::document_page(&Document {
-        name: "</title><script>x</script>".to_owned(),
-        text: String::new(),
-    });
-    assert!(!page.contains("<script"));
+    let page = render::document_page(Document::new("<script>x&.md", ""));
+    assert!(!page.contains("<script") && page.contains("&lt;script&gt;"));
 
     let page = render::page_for(Some(Path::new("C:/missing/<img src=x>&.md")));
     assert!(page.contains("Cannot open this file"));
@@ -190,10 +184,7 @@ fn hostile_content_stays_text_in_mdx_and_front_matter() {
         format!("- a\n\n  <div>{hostile}</div>"),
         format!("export const a = `{hostile}`"),
     ] {
-        let page = render::document_page(&Document {
-            name: "test.mdx".to_owned(),
-            text,
-        });
+        let page = render::document_page(Document::new("test.mdx", text));
         assert!(
             !page.contains("<script") && !page.contains("<img"),
             "{page}"

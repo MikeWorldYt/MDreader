@@ -13,10 +13,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn render_named(name: &str, text: &str) -> String {
-    render::document_page(&Document {
-        name: name.to_owned(),
-        text: text.to_owned(),
-    })
+    render::document_page(Document::new(name, text))
 }
 
 fn render_mdx(text: &str) -> String {

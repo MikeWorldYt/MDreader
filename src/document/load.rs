@@ -4,7 +4,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use super::{Document, LoadError, display_name};
+use super::{Document, LoadError};
 
 const ERROR_SHARING_VIOLATION: i32 = 32;
 const ERROR_LOCK_VIOLATION: i32 = 33;
@@ -16,13 +16,9 @@ pub fn load(path: &Path) -> Result<Document, LoadError> {
     }
     let bytes = fs::read(path).map_err(|error| read_error(&error))?;
     let text = String::from_utf8(bytes).map_err(|_| LoadError::NotUtf8)?;
-    let text = match text.strip_prefix('\u{feff}') {
-        Some(without_bom) => without_bom.to_owned(),
-        None => text,
-    };
-    Ok(Document {
-        name: display_name(path),
-        text,
+    Ok(match text.strip_prefix('\u{feff}') {
+        Some(without_bom) => Document::new(path, without_bom),
+        None => Document::new(path, text),
     })
 }
 
@@ -48,7 +44,7 @@ mod tests {
     #[test]
     fn removes_the_utf8_bom() {
         let document = load(&fixture("bom.md"));
-        assert!(document.is_ok_and(|document| document.text.starts_with("# BOM")));
+        assert!(document.is_ok_and(|document| document.text().starts_with("# BOM")));
     }
 
     #[test]

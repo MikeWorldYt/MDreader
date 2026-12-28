@@ -4,21 +4,25 @@ use std::path::Path;
 
 use ammonia::clean_text;
 
-use crate::document::{LoadError, display_name};
+use crate::document::{Document, LoadError, display_name};
 
 /// `content` must already be sanitised.
-pub fn document(name: &str, content: &str) -> String {
-    shell(name, &format!("<main>\n{content}</main>"))
+pub fn document(document: &Document, content: &str) -> String {
+    let notices: String = document
+        .notices()
+        .iter()
+        .map(|notice| format!("<p class=\"notice\">{}</p>\n", escape(&notice.to_string())))
+        .collect();
+    shell(
+        &document.name(),
+        &format!("<main>\n{notices}{content}</main>"),
+    )
 }
 
-/// `notice` explains why the file is not formatted.
-pub fn plain_text(name: &str, text: &str, notice: &str) -> String {
-    let (notice, text) = (escape(notice), escape(text));
+/// For files that cannot be formatted; a notice in the document says why.
+pub fn plain_text(source: &Document) -> String {
     // HTML ignores a line break right after <pre>, so one is added to keep the file's own.
-    document(
-        name,
-        &format!("<p class=\"notice\">{notice}</p>\n<pre>\n{text}</pre>\n"),
-    )
+    document(source, &format!("<pre>\n{}</pre>\n", escape(source.text())))
 }
 
 pub fn empty() -> String {

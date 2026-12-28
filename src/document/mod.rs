@@ -4,21 +4,62 @@
 mod load;
 
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub use load::load;
 
 #[derive(Debug)]
 pub struct Document {
-    pub name: String,
-    pub text: String,
+    path: PathBuf,
+    text: String,
+    notices: Vec<Notice>,
 }
 
 impl Document {
+    pub fn new(path: impl Into<PathBuf>, text: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            text: text.into(),
+            notices: Vec::new(),
+        }
+    }
+
+    pub fn add_notice(&mut self, notice: Notice) {
+        self.notices.push(notice);
+    }
+
+    pub fn name(&self) -> String {
+        display_name(&self.path)
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn notices(&self) -> &[Notice] {
+        &self.notices
+    }
+
     pub fn is_mdx(&self) -> bool {
-        Path::new(&self.name)
+        self.path
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("mdx"))
+    }
+}
+
+/// Something the reader should know about how the document is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Notice {
+    TooDeeplyNested,
+}
+
+impl fmt::Display for Notice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TooDeeplyNested => {
+                f.write_str("Too deeply nested to format. Shown as plain text.")
+            }
+        }
     }
 }
 

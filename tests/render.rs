@@ -13,10 +13,7 @@ fn render_fixture(name: &str) -> String {
 }
 
 fn render_text(text: &str) -> String {
-    render::document_page(&Document {
-        name: "test.md".to_owned(),
-        text: text.to_owned(),
-    })
+    render::document_page(Document::new("test.md", text))
 }
 
 fn assert_contains(page: &str, parts: &[&str]) {
