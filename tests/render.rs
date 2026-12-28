@@ -108,7 +108,8 @@ fn footnotes_are_numbered_by_reference_and_linked_both_ways() {
 fn heading_ids_are_unique_and_written_as_on_github() {
     let page = render_text(
         "# Año Nuevo: `C++` & más\n\n# a\n\n# a\n\n# a-1\n\n# a\n\n# !!!\n\n\
-         Setext *two*\nlines\n===\n\n# snake_case <b>x</b>",
+         Setext *two*\nlines\n===\n\n# snake_case <b>x</b>\n\n\
+         # An\u{303}o हिन्दी",
     );
     let ids: Vec<&str> = page
         .split("<h1")
@@ -130,7 +131,8 @@ fn heading_ids_are_unique_and_written_as_on_github() {
             "a-2",
             "",
             "setext-two-lines",
-            "snake_case-x"
+            "snake_case-x",
+            "an\u{303}o-हिन्दी"
         ]
     );
 }

@@ -26,6 +26,7 @@ pub fn show_tags<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> 
     let mut output = Vec::new();
     let mut html_block: Option<String> = None;
     let mut in_generated_fence = false;
+    let mut image_depth = 0;
     for event in events {
         match event {
             Event::Start(Tag::HtmlBlock) => html_block = Some(String::new()),
@@ -41,7 +42,7 @@ pub fn show_tags<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> 
                 html_block.get_or_insert_default().push_str(&text);
             }
             Event::InlineHtml(tag) if !is_plain_html(&tag, &html_tags) => {
-                output.push(Event::Code(tag));
+                output.push(inline_code(tag, image_depth > 0));
             }
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) if &*info == MARKER => {
                 in_generated_fence = true;
@@ -51,10 +52,26 @@ pub fn show_tags<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> 
                 in_generated_fence = false;
                 output.push(Event::Html(CowStr::Borrowed(code_end())));
             }
-            event => output.push(event),
+            event => {
+                match event {
+                    Event::Start(Tag::Image { .. }) => image_depth += 1,
+                    Event::End(TagEnd::Image) => image_depth -= 1,
+                    _ => {}
+                }
+                output.push(event);
+            }
         }
     }
     output
+}
+
+/// Written as HTML to tell it from the author's own code, which counts in heading ids.
+fn inline_code(code: CowStr, in_image: bool) -> Event {
+    if in_image {
+        // The description of an image is plain text.
+        return Event::Text(code);
+    }
+    Event::InlineHtml(format!("<code>{}</code>", escape(&code)).into())
 }
 
 fn code_start() -> &'static str {

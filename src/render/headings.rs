@@ -36,10 +36,16 @@ fn slug(title: &str) -> String {
     title
         .trim()
         .chars()
-        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
+        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') || is_combining_mark(*c))
         .flat_map(char::to_lowercase)
         .map(|c| if c == ' ' { '-' } else { c })
         .collect()
+}
+
+/// The standard library has no direct test for marks, but it escapes them only at the start
+/// of a string, where there is no letter to combine with.
+fn is_combining_mark(c: char) -> bool {
+    !c.is_ascii() && c.escape_debug().len() > 1 && format!("a{c}").escape_debug().eq(['a', c])
 }
 
 #[derive(Default)]

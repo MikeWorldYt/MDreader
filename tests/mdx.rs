@@ -204,3 +204,13 @@ fn no_generated_fence_is_shown_inside_html_blocks() {
         }
     }
 }
+
+#[test]
+fn inline_jsx_does_not_enter_heading_ids() {
+    let page = render_mdx("# Button <Badge text=\"new\" />\n\n# `<Tab>` element");
+    assert!(page.contains("<h1 id=\"button\">Button <code>"), "{page}");
+    assert!(page.contains("<h1 id=\"tab-element\">"), "{page}");
+
+    let page = render_mdx("![A <Name /> b](a.png)");
+    assert!(page.contains("alt=\"A &lt;Name /&gt; b\""), "{page}");
+}
