@@ -85,14 +85,22 @@ pub fn register(root: &RegKey, exe: &Path) -> io::Result<()> {
 }
 
 /// Shared keys stay even if they are now empty, because nothing says who created them.
+/// A failed step does not stop the others; the first error is returned.
 pub fn unregister(root: &RegKey) -> io::Result<()> {
-    delete_value(root, REGISTERED, NAME)?;
+    let mut result = delete_value(root, REGISTERED, NAME);
     for file_type in &FILE_TYPES {
-        delete_value(root, &file_type.open_with(), file_type.prog_id)?;
-        ignore_missing(root.delete_subkey_all(file_type.class()))?;
+        // The argument of `and` is evaluated even after an error.
+        result = result
+            .and(delete_value(
+                root,
+                &file_type.open_with(),
+                file_type.prog_id,
+            ))
+            .and(ignore_missing(root.delete_subkey_all(file_type.class())));
     }
-    ignore_missing(root.delete_subkey_all(CAPABILITIES))?;
-    ignore_missing(delete_if_empty(root, PROGRAM))
+    result
+        .and(ignore_missing(root.delete_subkey_all(CAPABILITIES)))
+        .and(ignore_missing(delete_if_empty(root, PROGRAM)))
 }
 
 fn quoted(exe: &Path, rest: &str) -> OsString {

@@ -197,6 +197,27 @@ fn unregister_keeps_unknown_settings_of_the_program() {
 }
 
 #[test]
+fn a_half_finished_registration_can_be_removed_or_completed() {
+    let scratch = Scratch::new("half");
+    let before = scratch.content();
+    let stop_halfway = || {
+        scratch.write(r"Software\Classes\MDreader.md", "", "Markdown Document");
+        scratch.write(r"Software\Classes\MDreader.md\DefaultIcon", "", "old");
+        scratch.write(r"Software\MDreader\Capabilities", "ApplicationName", "x");
+    };
+    stop_halfway();
+    unregister(&scratch.root).expect("unregistered");
+    assert_eq!(before, scratch.content());
+
+    register(&scratch.root, Path::new(EXE)).expect("registered");
+    let complete = scratch.content();
+    unregister(&scratch.root).expect("unregistered");
+    stop_halfway();
+    register(&scratch.root, Path::new(EXE)).expect("completed");
+    assert_eq!(complete, scratch.content());
+}
+
+#[test]
 fn unregister_does_nothing_when_not_registered() {
     let scratch = Scratch::new("nothing");
     let before = scratch.content();
