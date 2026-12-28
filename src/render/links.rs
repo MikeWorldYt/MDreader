@@ -54,7 +54,7 @@ fn relative_path(value: &str) -> Option<String> {
     if Url::parse(value).is_ok() {
         return None;
     }
-    local_url::decode(value.split(['?', '#']).next()?)
+    Some(local_url::decode_written(value.split(['?', '#']).next()?))
 }
 
 /// The window has no status bar, so links show their address as a tooltip. Images without a
