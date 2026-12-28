@@ -23,6 +23,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(1);
 pub enum AppEvent {
     PageLoaded,
     OpenFile,
+    LoadAgain,
     /// A path relative to the current file, as written in the document.
     OpenNote(String),
     OpenWeb(Url),
@@ -75,13 +76,11 @@ pub fn run(path: Option<PathBuf>) -> Result<Infallible, Box<dyn Error>> {
             | Event::NewEvents(StartCause::ResumeTimeReached { .. }) => view.show(),
             Event::UserEvent(AppEvent::OpenFile) => {
                 if let Some(path) = dialog::pick_file(view.window(), current.get().as_deref()) {
-                    let title = window_title(Some(&path));
                     current.set(path);
-                    if let Err(error) = view.load(&title) {
-                        dialog::show_error(view.window(), &error);
-                    }
+                    load(&view, &current);
                 }
             }
+            Event::UserEvent(AppEvent::LoadAgain) => load(&view, &current),
             Event::UserEvent(AppEvent::OpenNote(relative)) => {
                 if let Err(error) = open_note(current.get().as_deref(), &relative) {
                     dialog::show_link_error(view.window(), &error);
@@ -100,6 +99,12 @@ pub fn run(path: Option<PathBuf>) -> Result<Infallible, Box<dyn Error>> {
             _ => {}
         }
     })
+}
+
+fn load(view: &view::View, current: &CurrentFile) {
+    if let Err(error) = view.load(&window_title(current.get().as_deref())) {
+        dialog::show_error(view.window(), &error);
+    }
 }
 
 fn open_note(current: Option<&Path>, relative: &str) -> io::Result<()> {

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use mdreader::document::Document;
 use mdreader::render;
-use mdreader::view::navigation::{Decision, decide};
+use mdreader::view::navigation::{Decision, Shown, decide};
 use mdreader::view::protocol::respond;
 use url::Url;
 use wry::http::Uri;
@@ -155,7 +155,7 @@ fn only_the_page_itself_may_be_navigated_to() {
         "http://mdreader.localhost/#heading",
         "http://mdreader.localhost:80/",
     ] {
-        assert_eq!(decide(url, false), Decision::Allow, "{url}");
+        assert_eq!(decide(url, Shown::Document), Decision::Allow, "{url}");
     }
     for url in [
         "http://user:pass@mdreader.localhost/",
@@ -182,8 +182,8 @@ fn only_the_page_itself_may_be_navigated_to() {
         "not a url",
         "",
     ] {
-        assert_eq!(decide(url, false), Decision::Deny, "{url}");
-        assert_eq!(decide(url, true), Decision::Deny, "{url}");
+        assert_eq!(decide(url, Shown::Document), Decision::Deny, "{url}");
+        assert_eq!(decide(url, Shown::Screen), Decision::Deny, "{url}");
     }
 }
 
@@ -198,8 +198,8 @@ fn addresses_that_look_like_the_page_are_ordinary_web_links() {
         "http://xmdreader.localhost/open",
     ] {
         let expected = Decision::OpenWeb(Url::parse(url).expect("valid address"));
-        assert_eq!(decide(url, false), expected, "{url}");
-        assert_eq!(decide(url, true), expected, "{url}");
+        assert_eq!(decide(url, Shown::Document), expected, "{url}");
+        assert_eq!(decide(url, Shown::Screen), expected, "{url}");
     }
 }
 
@@ -207,17 +207,28 @@ fn addresses_that_look_like_the_page_are_ordinary_web_links() {
 fn note_links_carry_the_decoded_path() {
     let url = "http://mdreader.localhost/note?p=..%2Fa%20b/%C3%B1.md";
     assert_eq!(
-        decide(url, false),
+        decide(url, Shown::Document),
         Decision::OpenNote("../a b/ñ.md".to_owned())
     );
-    assert_eq!(decide(url, true), Decision::Deny);
+    assert_eq!(decide(url, Shown::Screen), Decision::Deny);
+}
+
+#[test]
+fn links_of_the_document_before_open_no_note() {
+    for (url, expected) in [
+        ("http://mdreader.localhost/", Decision::Allow),
+        ("http://mdreader.localhost/note?p=a.md", Decision::Deny),
+        ("http://mdreader.localhost/open", Decision::Deny),
+    ] {
+        assert_eq!(decide(url, Shown::OldDocument), expected, "{url}");
+    }
 }
 
 #[test]
 fn a_document_cannot_open_the_file_picker() {
     let url = "http://mdreader.localhost/open";
-    assert_eq!(decide(url, true), Decision::OpenFile);
-    assert_eq!(decide(url, false), Decision::Deny);
+    assert_eq!(decide(url, Shown::Screen), Decision::OpenFile);
+    assert_eq!(decide(url, Shown::Document), Decision::Deny);
 }
 
 #[test]

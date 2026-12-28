@@ -5,9 +5,11 @@ pub mod navigation;
 pub mod protocol;
 mod server;
 
+use std::cell::Cell;
 use std::env;
 use std::error::Error;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use tao::dpi::LogicalSize;
 use tao::event_loop::{EventLoop, EventLoopProxy};
@@ -15,7 +17,7 @@ use tao::window::{Theme, Window, WindowBuilder};
 use wry::{NewWindowResponse, PageLoadEvent, RGBA, WebContext, WebView, WebViewBuilder};
 
 use crate::app::{AppEvent, CurrentFile};
-use navigation::Decision;
+use navigation::{Decision, Shown};
 use server::Server;
 
 const PAGE_URL: &str = "http://mdreader.localhost/";
@@ -24,6 +26,8 @@ pub struct View {
     // Declared before the window: fields drop in order, and the webview lives inside it.
     webview: WebView,
     window: Window,
+    /// From the choice of a new file until its page replaces the old one.
+    is_leaving: Rc<Cell<bool>>,
 }
 
 impl View {
@@ -38,9 +42,15 @@ impl View {
             .with_inner_size(LogicalSize::new(900.0, 800.0))
             .with_visible(false)
             .build(event_loop)?;
-        let webview = build_webview(&window, &event_loop.create_proxy(), current)?;
-        keys::attach(&webview, event_loop.create_proxy())?;
-        Ok(Self { webview, window })
+        let is_leaving = Rc::default();
+        let proxy = event_loop.create_proxy();
+        let webview = build_webview(&window, &proxy, current, &is_leaving)?;
+        keys::attach(&webview, proxy)?;
+        Ok(Self {
+            webview,
+            window,
+            is_leaving,
+        })
     }
 
     pub fn window(&self) -> &Window {
@@ -63,6 +73,7 @@ impl View {
     /// Navigates instead of reloading, so a new file does not inherit the scroll position.
     pub fn load(&self, title: &str) -> wry::Result<()> {
         self.window.set_title(title);
+        self.is_leaving.set(true);
         self.webview.load_url(PAGE_URL)
     }
 }
@@ -71,10 +82,12 @@ fn build_webview(
     window: &Window,
     proxy: &EventLoopProxy<AppEvent>,
     current: &CurrentFile,
+    is_leaving: &Rc<Cell<bool>>,
 ) -> Result<WebView, Box<dyn Error>> {
     let mut context = WebContext::new(Some(data_folder()?));
     let server = Server::new(current.clone());
     let navigation_file = current.clone();
+    let (load_leaving, click_leaving) = (Rc::clone(is_leaving), Rc::clone(is_leaving));
     let (load_proxy, open_proxy) = (proxy.clone(), proxy.clone());
 
     let webview = WebViewBuilder::new_with_web_context(&mut context)
@@ -93,20 +106,33 @@ fn build_webview(
             },
         )
         .with_navigation_handler(move |url| {
-            match navigation::decide(&url, navigation_file.is_none()) {
+            let shown = if click_leaving.get() {
+                Shown::OldDocument
+            } else if navigation_file.is_none() {
+                Shown::Screen
+            } else {
+                Shown::Document
+            };
+            match navigation::decide(&url, shown) {
                 Decision::Allow => return true,
                 Decision::OpenFile => send(&open_proxy, AppEvent::OpenFile),
                 Decision::OpenNote(path) => send(&open_proxy, AppEvent::OpenNote(path)),
                 Decision::OpenWeb(url) => send(&open_proxy, AppEvent::OpenWeb(url)),
                 Decision::Deny => {}
             }
+            if click_leaving.get() {
+                // Any click on the old page has stopped the new one from loading.
+                send(&open_proxy, AppEvent::LoadAgain);
+            }
             false
         })
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_download_started_handler(|_, _| false)
         .with_on_page_load_handler(move |event, _| {
-            if matches!(event, PageLoadEvent::Finished) {
-                send(&load_proxy, AppEvent::PageLoaded);
+            match event {
+                // Unlike `Finished`, not sent for a load that was stopped.
+                PageLoadEvent::Started => load_leaving.set(false),
+                PageLoadEvent::Finished => send(&load_proxy, AppEvent::PageLoaded),
             }
         })
         .with_url(PAGE_URL)
