@@ -2,7 +2,7 @@
 
 use pulldown_cmark::{BlockQuoteKind, Event, Options, Parser, Tag, html};
 
-use super::{footnotes, front_matter, headings, mdx};
+use super::{footnotes, front_matter, headings, mdx, raw_tags};
 
 const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_TASKLISTS)
@@ -21,7 +21,8 @@ pub fn to_html(text: &str, is_mdx: bool) -> String {
         let events = mdx::show_tags(Parser::new_ext(&body, OPTIONS));
         push_events(&mut output, events);
     } else {
-        push_events(&mut output, Parser::new_ext(body, OPTIONS).collect());
+        let events = raw_tags::show(Parser::new_ext(body, OPTIONS));
+        push_events(&mut output, events);
     }
     output
 }

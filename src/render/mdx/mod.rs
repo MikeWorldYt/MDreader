@@ -77,5 +77,5 @@ fn is_plain_html(html: &str, html_tags: &HashSet<&str>) -> bool {
                 && !source.contains("className")
         }
     });
-    only_plain_tags && tokens.is_finished()
+    only_plain_tags && tokens.rest().is_empty()
 }

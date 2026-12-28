@@ -177,3 +177,29 @@ fn front_matter_is_only_recognised_at_the_top() {
         assert!(!render_text(text).contains("metadata"), "{text}");
     }
 }
+
+#[test]
+fn raw_text_tags_are_shown_and_hide_nothing() {
+    for tag in ["style", "script", "title", "textarea", "STYLE"] {
+        for text in [
+            format!("Use the <{tag}> tag here.\n\n*after*"),
+            format!("Close it with </{tag}>.\n\n*after*"),
+            format!("# The <{tag} a=\"b\"> tag\n\n*after*"),
+            format!("- <div><{tag}>a <b\n\n*after*"),
+            format!("<div>\n<{tag}>a <b> c</{tag}>\n</div>\n\n*after*"),
+        ] {
+            let page = render_text(&text);
+            let content = page.split("<main>").nth(1).unwrap_or_default();
+            assert!(content.contains("<em>after</em>"), "{text}\n{page}");
+            assert!(content.contains("&lt;"), "{text}\n{page}");
+            assert!(!content.contains(&format!("<{tag}")), "{text}\n{page}");
+        }
+    }
+    let page = render_text("<style> is a tag.\n\nSee <https://example.com>.\n\nLast");
+    assert_contains(
+        &page,
+        &["<pre><code>&lt;style&gt; is a tag.\n\nSee &lt;https://example.com&gt;.\n\nLast"],
+    );
+    let page = render_text("<div title=\"\n\nStill *here*");
+    assert_contains(&page, &["&lt;div title=", "Still <em>here</em>"]);
+}

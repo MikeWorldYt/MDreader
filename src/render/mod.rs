@@ -7,6 +7,7 @@ mod markdown;
 mod mdx;
 mod nesting;
 mod page;
+mod raw_tags;
 mod sanitize;
 mod tags;
 

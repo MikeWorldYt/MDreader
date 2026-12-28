@@ -1,5 +1,9 @@
 //! Splits HTML into text and tags in one linear pass, following the HTML tokenizer rules.
-//! Comments, script and style content are only reported, because they never reach the page.
+//! Comments and the content of raw text elements are only reported, because they never
+//! reach the page.
+
+/// Elements whose content HTML reads as text up to their end tag, or up to the end.
+pub const RAW_TEXT: &[&str] = &["script", "style", "textarea", "title"];
 
 pub enum Token<'a> {
     Text(&'a str),
@@ -37,7 +41,7 @@ impl<'a> Iterator for Tokens<'a> {
             Some(Token::Dropped)
         } else if after.starts_with(|c: char| c.is_ascii_alphabetic()) {
             let (name, source) = self.tag(1)?;
-            if matches!(name.as_str(), "script" | "style") {
+            if RAW_TEXT.contains(&name.as_str()) {
                 self.rest = &self.rest[raw_text_end(self.rest, &name)..];
             }
             Some(Token::Start { name, source })
@@ -60,9 +64,9 @@ impl<'a> Iterator for Tokens<'a> {
 }
 
 impl<'a> Tokens<'a> {
-    /// False when the text ends inside a tag, which HTML then drops.
-    pub fn is_finished(&self) -> bool {
-        self.rest.is_empty()
+    /// What is not read yet. At the end, a tag that never ends, which HTML drops.
+    pub fn rest(&self) -> &'a str {
+        self.rest
     }
 
     fn take(&mut self, length: usize) -> &'a str {

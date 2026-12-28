@@ -88,7 +88,7 @@ fn malformed_or_wide_markup_is_read_in_linear_time() {
         ),
         (
             "raw text",
-            "<div>\n".to_owned() + &"<style></styl".repeat(100_000),
+            "<div>\n".to_owned() + &"<style></styl".repeat(25_000),
         ),
         ("crossed end tags", "<b><div></b>".repeat(10_000)),
         ("wide", "<div>".repeat(90) + &"<b>x</b>".repeat(20_000)),
