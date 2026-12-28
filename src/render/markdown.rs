@@ -2,11 +2,12 @@
 
 use pulldown_cmark::{BlockQuoteKind, Event, Options, Parser, Tag, html};
 
-use super::headings;
+use super::{footnotes, headings};
 
 const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_TASKLISTS)
     .union(Options::ENABLE_STRIKETHROUGH)
+    .union(Options::ENABLE_FOOTNOTES)
     .union(Options::ENABLE_GFM);
 
 pub fn to_html(text: &str) -> String {
@@ -15,7 +16,8 @@ pub fn to_html(text: &str) -> String {
     output
 }
 
-fn push_events(output: &mut String, mut events: Vec<Event>) {
+fn push_events(output: &mut String, events: Vec<Event>) {
+    let mut events = footnotes::move_to_end(events);
     headings::add_ids(&mut events);
     html::push_html(output, events.into_iter().flat_map(with_alert_title));
 }

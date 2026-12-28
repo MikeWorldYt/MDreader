@@ -165,6 +165,25 @@ th {
   font-weight: 600;
 }
 
+sup {
+  line-height: 0;
+}
+
+.footnotes {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.footnotes li > :last-child {
+  margin-bottom: 8px;
+}
+
+.footnote-back {
+  text-decoration: none;
+}
+
 hr {
   margin: 24px 0;
   border: 0;

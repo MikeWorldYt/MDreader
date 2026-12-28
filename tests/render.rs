@@ -42,6 +42,34 @@ fn basic_markdown_is_formatted() {
 }
 
 #[test]
+fn footnotes_are_numbered_by_reference_and_linked_both_ways() {
+    let page = render_text(
+        "[^b]: Second, see [^c].\n[^unused]: Unused.\n[^c]: Third.\n[^A]: First.\n\n\
+         # Title[^a]\n\nText[^b] again[^a] and [^missing].",
+    );
+    let position = |text: &str| {
+        page.find(text)
+            .unwrap_or_else(|| panic!("no {text}\n{page}"))
+    };
+    assert!(position("First.") < position("Second, see"));
+    assert!(position("Second, see") < position("Third."));
+    assert!(position("Third.") < position("Unused."));
+    assert_contains(
+        &page,
+        &[
+            "<h1 id=\"title\">",
+            "id=\"fnref:1\" href=\"#fn:1\"",
+            "id=\"fnref:1-2\" href=\"#fn:1\"",
+            "id=\"fnref:3\" href=\"#fn:3\"",
+            "<li id=\"fn:4\">\n<p>Unused.</p>",
+            "href=\"#fnref:1\"",
+            "[^missing]",
+        ],
+    );
+    assert!(!page.contains("#fnref:4"));
+}
+
+#[test]
 fn heading_ids_are_unique_and_written_as_on_github() {
     let page = render_text(
         "# Año Nuevo: `C++` & más\n\n# a\n\n# a\n\n# a-1\n\n# a\n\n# !!!\n\n\

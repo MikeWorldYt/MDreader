@@ -14,6 +14,7 @@ const CHECKBOXES: &[&str] = &[
 ];
 
 const CLASSES: &[(&str, &[&str])] = &[
+    ("a", &["footnote-back"]),
     (
         "blockquote",
         &[
@@ -24,7 +25,9 @@ const CLASSES: &[(&str, &[&str])] = &[
             "markdown-alert-caution",
         ],
     ),
+    ("div", &["footnotes"]),
     ("p", &["alert-title"]),
+    ("sup", &["footnote-reference"]),
 ];
 
 /// Returns `None` when the HTML is nested too deeply to be parsed in reasonable time.
