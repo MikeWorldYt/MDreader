@@ -7,6 +7,9 @@ use pulldown_cmark::{Event, html};
 
 use crate::document::{Document, LoadError, display_name};
 
+/// Symbols take up to five bytes in HTML, so a file can be far smaller than its page.
+const MAX_PLAIN_TEXT: u64 = 200 * 1024 * 1024;
+
 /// `content` must already be sanitised.
 pub fn document(document: &Document, content: &str) -> String {
     let notices: String = document
@@ -22,6 +25,11 @@ pub fn document(document: &Document, content: &str) -> String {
 
 /// For files that cannot be formatted; a notice in the document says why.
 pub fn plain_text(source: &Document) -> String {
+    let size = escaped_size(source.text());
+    if size > MAX_PLAIN_TEXT {
+        let too_large = LoadError::TooLargeToShow(size, MAX_PLAIN_TEXT);
+        return error(source.path(), &too_large);
+    }
     // HTML ignores a line break right after <pre>, so one is added to keep the file's own.
     let mut content = "<pre>\n".to_owned();
     // `escape` also encodes spaces, which doubles the size of a large page.
@@ -29,6 +37,15 @@ pub fn plain_text(source: &Document) -> String {
     html::push_html(&mut content, std::iter::once(text));
     content.push_str("</pre>\n");
     document(source, &content)
+}
+
+fn escaped_size(text: &str) -> u64 {
+    let sizes = text.bytes().map(|byte| match byte {
+        b'&' => "&amp;".len() as u64,
+        b'<' | b'>' => "&lt;".len() as u64,
+        _ => 1,
+    });
+    sizes.sum()
 }
 
 pub fn empty_file(document: &Document) -> String {

@@ -84,6 +84,8 @@ pub enum LoadError {
     NotText,
     /// Size and limit in bytes.
     TooLarge(u64, u64),
+    /// Size of the page and limit in bytes.
+    TooLargeToShow(u64, u64),
     Other(Option<i32>),
 }
 
@@ -98,6 +100,12 @@ impl fmt::Display for LoadError {
             Self::TooLarge(size, limit) => write!(
                 f,
                 "The file is too large: {} MB. The limit is {} MB.",
+                megabytes(*size),
+                megabytes(*limit)
+            ),
+            Self::TooLargeToShow(size, limit) => write!(
+                f,
+                "The file would become a page of {} MB. The limit is {} MB.",
                 megabytes(*size),
                 megabytes(*limit)
             ),

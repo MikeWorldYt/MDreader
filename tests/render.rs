@@ -237,6 +237,15 @@ fn large_files_are_shown_as_plain_text() {
 }
 
 #[test]
+fn files_that_grow_too_much_in_html_are_refused() {
+    let megabyte = 1024 * 1024;
+    let page = render_text(&"&".repeat(41 * megabyte));
+    assert!(page.len() < 2_000 && page.contains("Cannot open this file"));
+    assert!(page.contains("205&#32;MB"), "{page}");
+    assert!(render_text(&"&".repeat(39 * megabyte)).len() > 195 * megabyte);
+}
+
+#[test]
 fn unclosed_comments_are_shown_and_hide_nothing() {
     for text in [
         "<div>\n<!-- note\n\nmore -->\n</div>\n\n*after*",
