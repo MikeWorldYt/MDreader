@@ -43,11 +43,7 @@ impl CurrentFile {
         self.lock().clone()
     }
 
-    pub fn is_none(&self) -> bool {
-        self.lock().is_none()
-    }
-
-    fn set(&self, path: PathBuf) {
+    pub fn set(&self, path: PathBuf) {
         *self.lock() = Some(path);
     }
 

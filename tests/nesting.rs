@@ -15,7 +15,7 @@ fn render_in_time(name: &str, text: &str) -> String {
 
 fn render_file_in_time(file: &str, name: &str, text: &str) -> String {
     let start = Instant::now();
-    let page = render::document_page(Document::new(file, text));
+    let page = render::document_page(Document::new(file, text)).html;
     let elapsed = start.elapsed();
     println!("{name}: {} bytes in {elapsed:?}", text.len());
     assert!(elapsed < TIME_LIMIT, "{name} took {elapsed:?}");

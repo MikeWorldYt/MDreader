@@ -11,7 +11,7 @@ const ORIGIN: &str = "http://mdreader.localhost";
 /// What the window shows when a link is clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shown {
-    /// The empty screen, the only page that may open the file picker.
+    /// The empty or the error screen, the only pages that may open the file picker.
     Screen,
     Document,
     /// The document before the current file, whose links would lead to the wrong notes.

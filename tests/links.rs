@@ -8,7 +8,7 @@ use mdreader::render;
 /// Renders `text` as if it were `tests/fixtures/links.md`.
 fn content(text: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/links.md");
-    let page = render::document_page(Document::new(path, text));
+    let page = render::document_page(Document::new(path, text)).html;
     let start = page.find("<main>").expect("page has a main element");
     page[start..].to_owned()
 }

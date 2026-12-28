@@ -9,11 +9,13 @@ fn render_fixture(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name);
-    render::page_for(Some(&path), &|| true).expect("page is wanted")
+    render::page_for(Some(&path), &|| true)
+        .expect("page is wanted")
+        .html
 }
 
 fn render_text(text: &str) -> String {
-    render::document_page(Document::new("test.md", text))
+    render::document_page(Document::new("test.md", text)).html
 }
 
 fn assert_contains(page: &str, parts: &[&str]) {

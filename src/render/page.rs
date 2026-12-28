@@ -10,21 +10,30 @@ use crate::document::{Document, LoadError, display_name};
 /// Symbols take up to five bytes in HTML, so a file can be far smaller than its page.
 const MAX_PLAIN_TEXT: u64 = 200 * 1024 * 1024;
 
+pub struct Page {
+    pub html: String,
+    /// Shown instead of a document, with a button that opens the file picker.
+    pub is_screen: bool,
+}
+
 /// `content` must already be sanitised.
-pub fn document(document: &Document, content: &str) -> String {
+pub fn document(document: &Document, content: &str) -> Page {
     let notices: String = document
         .notices()
         .iter()
         .map(|notice| format!("<p class=\"notice\">{}</p>\n", escape(&notice.to_string())))
         .collect();
-    shell(
-        &document.name(),
-        &format!("<main>\n{notices}{content}</main>"),
-    )
+    Page {
+        html: shell(
+            &document.name(),
+            &format!("<main>\n{notices}{content}</main>"),
+        ),
+        is_screen: false,
+    }
 }
 
 /// For files that cannot be formatted; a notice in the document says why.
-pub fn plain_text(source: &Document) -> String {
+pub fn plain_text(source: &Document) -> Page {
     let size = escaped_size(source.text());
     if size > MAX_PLAIN_TEXT {
         let too_large = LoadError::TooLargeToShow(size, MAX_PLAIN_TEXT);
@@ -48,33 +57,43 @@ fn escaped_size(text: &str) -> u64 {
     sizes.sum()
 }
 
-pub fn empty_file(document: &Document) -> String {
-    shell(
-        &document.name(),
-        "<main class=\"screen\">\n<h1>This file is empty.</h1>\n</main>",
-    )
+pub fn empty_file(document: &Document) -> Page {
+    Page {
+        html: shell(
+            &document.name(),
+            "<main class=\"screen\">\n<h1>This file is empty.</h1>\n</main>",
+        ),
+        is_screen: false,
+    }
 }
 
-pub fn empty() -> String {
-    shell(
-        "MDreader",
-        "<main class=\"screen\">\n<h1>No file open</h1>\n\
-         <p><a class=\"button\" href=\"/open\">Open file</a></p>\n\
-         <p class=\"hint\">Ctrl+O</p>\n</main>",
-    )
+pub fn empty() -> Page {
+    screen("MDreader", "<h1>No file open</h1>\n")
 }
 
-pub fn error(path: &Path, error: &LoadError) -> String {
+pub fn error(path: &Path, error: &LoadError) -> Page {
     let location = escape(&path.to_string_lossy());
     let reason = escape(&error.to_string());
-    shell(
+    screen(
         &display_name(path),
         &format!(
-            "<main class=\"screen\">\n<h1>Cannot open this file</h1>\n\
+            "<h1>Cannot open this file</h1>\n\
              <p class=\"path\">{location}</p>\n<p>{reason}</p>\n\
-             <p class=\"hint\">Press F5 to try again.</p>\n</main>"
+             <p class=\"hint\">Press F5 to try again.</p>\n"
         ),
     )
+}
+
+fn screen(title: &str, message: &str) -> Page {
+    let body = format!(
+        "<main class=\"screen\">\n{message}\
+         <p><a class=\"button\" href=\"/open\">Open file</a></p>\n\
+         <p class=\"hint\">Ctrl+O</p>\n</main>"
+    );
+    Page {
+        html: shell(title, &body),
+        is_screen: true,
+    }
 }
 
 fn shell(title: &str, body: &str) -> String {

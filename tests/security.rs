@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use mdreader::document::Document;
 use mdreader::render;
 use mdreader::view::navigation::{Decision, Shown, decide};
-use mdreader::view::protocol::respond;
+use mdreader::view::protocol::{Screen, respond};
 use url::Url;
 use wry::http::Uri;
 
@@ -16,7 +16,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn render_text(text: &str) -> String {
-    render::document_page(Document::new("test.md", text))
+    render::document_page(Document::new("test.md", text)).html
 }
 
 fn content(page: &str) -> &str {
@@ -26,7 +26,9 @@ fn content(page: &str) -> &str {
 
 #[test]
 fn hostile_document_keeps_no_active_content() {
-    let page = render::page_for(Some(&fixture("hostile.md")), &|| true).expect("page is wanted");
+    let page = render::page_for(Some(&fixture("hostile.md")), &|| true)
+        .expect("page is wanted")
+        .html;
     let content = content(&page).to_lowercase();
     for tag in [
         "script", "style", "meta", "base", "link", "iframe", "object", "embed", "form", "input",
@@ -54,7 +56,9 @@ fn hostile_document_keeps_no_active_content() {
 
 #[test]
 fn hostile_document_points_to_nothing_but_web_links() {
-    let page = render::page_for(Some(&fixture("hostile.md")), &|| true).expect("page is wanted");
+    let page = render::page_for(Some(&fixture("hostile.md")), &|| true)
+        .expect("page is wanted")
+        .html;
     let targets = |attribute: &str| -> Vec<String> {
         content(&page)
             .split(attribute)
@@ -85,7 +89,9 @@ fn hostile_document_points_to_nothing_but_web_links() {
 
 #[test]
 fn document_cannot_leave_the_main_element() {
-    let page = render::page_for(Some(&fixture("hostile.md")), &|| true).expect("page is wanted");
+    let page = render::page_for(Some(&fixture("hostile.md")), &|| true)
+        .expect("page is wanted")
+        .html;
     assert_eq!(page.matches("</main>").count(), 1);
     assert_eq!(page.matches("</body>").count(), 1);
     assert!(page.contains("Text after the closing tags."));
@@ -100,12 +106,13 @@ fn code_blocks_stay_text() {
 
 #[test]
 fn file_names_and_paths_are_escaped() {
-    let page = render::document_page(Document::new("<script>x&.md", ""));
+    let page = render::document_page(Document::new("<script>x&.md", "")).html;
     assert!(!page.contains("<script") && page.contains("&lt;script&gt;"));
 
     let page = render::page_for(Some(Path::new("C:/missing/<img src=x>&.md")), &|| true)
-        .expect("page is wanted");
-    assert!(page.contains("Cannot open this file"));
+        .expect("page is wanted")
+        .html;
+    assert!(page.contains("Cannot open this file") && page.contains("href=\"/open\""));
     assert!(!page.contains("<img"));
 }
 
@@ -146,6 +153,17 @@ fn pages_nobody_waits_for_are_not_rendered() {
     let uri = Uri::from_static("mdreader://localhost/");
     let response = respond(&uri, Some(&fixture("hostile.md")), &|| false);
     assert_eq!(response.status(), 404);
+}
+
+#[test]
+fn only_screens_may_open_the_file_picker() {
+    let is_screen = |file: Option<&str>| {
+        let uri = Uri::from_static("mdreader://localhost/");
+        let response = respond(&uri, file.map(fixture).as_deref(), &|| true);
+        response.extensions().get::<Screen>().is_some()
+    };
+    assert!(is_screen(None) && is_screen(Some("missing.md")));
+    assert!(!is_screen(Some("hostile.md")));
 }
 
 #[test]
@@ -267,7 +285,7 @@ fn hostile_content_stays_text_in_mdx_and_front_matter() {
         format!("- a\n\n  <div>{hostile}</div>"),
         format!("export const a = `{hostile}`"),
     ] {
-        let page = render::document_page(Document::new("test.mdx", text));
+        let page = render::document_page(Document::new("test.mdx", text)).html;
         assert!(
             !page.contains("<script") && !page.contains("<img"),
             "{page}"

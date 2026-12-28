@@ -20,6 +20,10 @@ const STYLESHEET: &[u8] = include_bytes!("../../assets/style.css");
 const POLICY: &str = "default-src 'none'; img-src 'self'; style-src 'self'; \
     style-src-attr 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+/// Marks the response with a page that may open the file picker.
+#[derive(Clone, Copy)]
+pub struct Screen;
+
 /// Images such as `/?1`, `/?2` do not count, or each would render the document again.
 pub fn is_page(uri: &Uri) -> bool {
     uri.host() == Some(HOST) && uri.path() == "/" && uri.query().is_none()
@@ -38,8 +42,13 @@ pub fn respond(
     match uri.path() {
         "/" if is_page(uri) => match render::page_for(current, is_wanted) {
             Some(page) => {
-                let page = page.into_bytes();
-                response(StatusCode::OK, "text/html; charset=utf-8", page.into())
+                let html = page.html.into_bytes();
+                let mut response =
+                    response(StatusCode::OK, "text/html; charset=utf-8", html.into());
+                if page.is_screen {
+                    response.extensions_mut().insert(Screen);
+                }
+                response
             }
             None => not_found(),
         },

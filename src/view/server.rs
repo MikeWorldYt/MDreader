@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, SendError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::{io, thread};
 
 use wry::http::{Response, Uri};
@@ -44,9 +44,20 @@ impl Server {
         }
     }
 
+    /// Whether the last page answered is a screen instead of a document.
+    pub fn is_screen(&self) -> bool {
+        let page = self.page();
+        page.as_ref()
+            .is_some_and(|page| page.is_screen.load(Ordering::Relaxed))
+    }
+
+    fn page(&self) -> MutexGuard<'_, Option<Page>> {
+        self.page.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn answer(&self, uri: Uri, reply: impl FnOnce(Answer) + Send + 'static) {
         let reply = Box::new(reply);
-        let mut page = self.page.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut page = self.page();
         if protocol::is_page(&uri) {
             // Replacing the old page also gives up all its requests.
             *page = Page::start(self.current.get(), Arc::clone(&self.handler)).ok();
@@ -66,26 +77,36 @@ impl Server {
 struct Page {
     jobs: mpsc::Sender<Job>,
     is_wanted: Arc<AtomicBool>,
+    is_screen: Arc<AtomicBool>,
 }
 
 impl Page {
     fn start(file: Option<PathBuf>, handler: Arc<Handler>) -> io::Result<Self> {
         let (jobs, received) = mpsc::channel::<Job>();
         let is_wanted = Arc::new(AtomicBool::new(true));
-        let wanted = Arc::clone(&is_wanted);
+        let is_screen = Arc::new(AtomicBool::new(false));
+        let (wanted, screen) = (Arc::clone(&is_wanted), Arc::clone(&is_screen));
         thread::Builder::new()
             .name("page".to_owned())
             .spawn(move || {
                 let is_wanted = || wanted.load(Ordering::Relaxed);
                 for job in received {
-                    (job.reply)(if is_wanted() {
+                    let answer = if is_wanted() {
                         handler(&job.uri, file.as_deref(), &is_wanted)
                     } else {
                         protocol::not_found()
-                    });
+                    };
+                    if answer.extensions().get::<protocol::Screen>().is_some() {
+                        screen.store(true, Ordering::Relaxed);
+                    }
+                    (job.reply)(answer);
                 }
             })?;
-        Ok(Self { jobs, is_wanted })
+        Ok(Self {
+            jobs,
+            is_wanted,
+            is_screen,
+        })
     }
 }
 
@@ -160,5 +181,19 @@ mod tests {
         }
         drop(server);
         assert_eq!(starts.iter().collect::<Vec<_>>(), ["/", "/img"]);
+    }
+
+    #[test]
+    fn knows_whether_the_last_page_is_a_screen() {
+        let current = CurrentFile::default();
+        let server = Server::new(current.clone());
+        assert!(!server.is_screen());
+        assert_eq!(ask(&server, "/").recv_timeout(PATIENCE), Ok(200));
+        assert!(server.is_screen());
+        current.set(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/basic.md"));
+        for path in ["/", "/style.css"] {
+            assert_eq!(ask(&server, path).recv_timeout(PATIENCE), Ok(200));
+            assert!(!server.is_screen());
+        }
     }
 }

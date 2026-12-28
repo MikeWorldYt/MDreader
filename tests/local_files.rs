@@ -161,7 +161,9 @@ fn images_are_served_only_from_checked_paths() {
 
 #[test]
 fn links_and_images_get_the_right_address() {
-    let page = render::page_for(Some(&fixture("links.md")), &|| true).expect("page is wanted");
+    let page = render::page_for(Some(&fixture("links.md")), &|| true)
+        .expect("page is wanted")
+        .html;
     for expected in [
         "href=\"/note?p=notes/second%20note.md\"",
         "href=\"/note?p=notes%5Csecond%20note.md\"",
@@ -192,7 +194,7 @@ fn links_and_images_get_the_right_address() {
 fn every_spelling_of_an_image_gets_one_address() {
     let text = "![](images/photo.png) ![](IMAGES/Photo.PNG) ![](images%5Cphoto.png)
         ![](notes/../images/./photo.png) ![](../fixtures/images/photo.png)";
-    let page = render::document_page(Document::new(fixture("test.md"), text));
+    let page = render::document_page(Document::new(fixture("test.md"), text)).html;
     let count = page.matches("src=\"/img?p=images/photo.png\"").count();
     assert_eq!(count, 5, "{page}");
 }
@@ -218,7 +220,7 @@ fn large_images_are_limited_one_by_one_and_together() {
     let served = ["0.png", "over.png"].map(status);
     let mut text = "![](over.png)\n".to_owned();
     text.extend((0..12).map(|n| format!("![]({n}.png) ![](./{n}.PNG)\n")));
-    let page = render::document_page(Document::new(&path, text));
+    let page = render::document_page(Document::new(&path, text)).html;
     fs::remove_dir_all(&root).expect("temporary folder is removed");
 
     assert_eq!(served, [StatusCode::OK, StatusCode::NOT_FOUND]);
@@ -229,7 +231,7 @@ fn large_images_are_limited_one_by_one_and_together() {
 #[test]
 fn an_embedded_image_is_not_its_own_description() {
     let text = format!("![](data:image/png;base64,{})", "A".repeat(10_000));
-    let page = render::document_page(Document::new("test.md", text));
+    let page = render::document_page(Document::new("test.md", text)).html;
     assert!(page.contains("<p><img alt=\"Image\"></p>"), "{page}");
 }
 
@@ -253,7 +255,7 @@ fn many_images_do_not_slow_the_page_down() {
         (deep, 20_000),
     ] {
         let start = Instant::now();
-        let page = render::document_page(Document::new(&path, text));
+        let page = render::document_page(Document::new(&path, text)).html;
         let elapsed = start.elapsed();
         assert!(elapsed < Duration::from_secs(5), "took {elapsed:?}");
         assert_eq!(page.matches("<img").count(), count);

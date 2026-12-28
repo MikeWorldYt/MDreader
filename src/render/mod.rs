@@ -16,6 +16,8 @@ mod tags;
 
 use std::path::Path;
 
+pub use page::Page;
+
 use crate::document::{Document, Notice, load};
 
 /// About one second in a release build, the longest the window waits for its first page.
@@ -23,7 +25,7 @@ const MAX_FORMATTED: usize = 2 * 1024 * 1024;
 
 /// Reads the file on every call, which is what makes F5 a reload from disk.
 /// Returns `None` when `is_wanted` turns false while the file is read.
-pub fn page_for(path: Option<&Path>, is_wanted: &dyn Fn() -> bool) -> Option<String> {
+pub fn page_for(path: Option<&Path>, is_wanted: &dyn Fn() -> bool) -> Option<Page> {
     let Some(path) = path else {
         return Some(page::empty());
     };
@@ -34,7 +36,7 @@ pub fn page_for(path: Option<&Path>, is_wanted: &dyn Fn() -> bool) -> Option<Str
     })
 }
 
-pub fn document_page(mut document: Document) -> String {
+pub fn document_page(mut document: Document) -> Page {
     if document.text().trim().is_empty() {
         return page::empty_file(&document);
     }
