@@ -3,6 +3,7 @@
 mod footnotes;
 mod front_matter;
 mod headings;
+mod images;
 mod links;
 mod markdown;
 mod mdx;

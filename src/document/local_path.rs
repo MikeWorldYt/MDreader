@@ -2,6 +2,7 @@
 //! device path is harmful in itself, so names are checked before the disk is touched.
 
 use std::ffi::OsString;
+use std::iter;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf};
 
@@ -15,6 +16,7 @@ const IMAGE_TYPES: &[(&str, &str)] = &[
     ("ico", "image/x-icon"),
     ("svg", "image/svg+xml"),
 ];
+pub const MAX_IMAGE_SIZE: u64 = 50 * 1024 * 1024;
 const NOTE_TYPES: &[&str] = &["md", "mdx"];
 /// Far above real paths. Keeps hostile names out of messages and system calls.
 const MAX_LENGTH: usize = 1024;
@@ -136,6 +138,17 @@ impl Folder {
         // The type is checked again, because a short name such as `A~1.MD` can hide another.
         (is_same_drive && has_type(&target, kind) && target.is_file())
             .then(|| without_verbatim_prefix(target))
+    }
+
+    /// The relative path of a file from `find`, which is the same for every way to write it.
+    pub fn path_to(&self, file: &Path) -> Option<String> {
+        let folder = without_verbatim_prefix(self.0.clone());
+        let pairs = folder.components().zip(file.components());
+        let shared = pairs.take_while(|(folder, file)| folder == file).count();
+        let up = iter::repeat_n(Some(".."), folder.components().count() - shared);
+        let down = file.components().skip(shared);
+        let names = up.chain(down.map(|name| name.as_os_str().to_str()));
+        Some(names.collect::<Option<Vec<_>>>()?.join("/"))
     }
 }
 

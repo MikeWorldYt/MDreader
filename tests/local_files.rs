@@ -17,6 +17,12 @@ fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
+fn temporary_folder(name: &str) -> PathBuf {
+    let root = env::temp_dir().join(format!("mdreader-{name}-{}", process::id()));
+    fs::create_dir_all(&root).expect("temporary folder");
+    root
+}
+
 fn get(address: &str) -> (StatusCode, String, usize) {
     let uri = address.parse::<Uri>().expect("valid address");
     let response = respond(&uri, Some(&fixture("links.md")));
@@ -99,7 +105,7 @@ fn only_ordinary_files_are_found() {
     }));
     assert_eq!(folder.find("notes/missing.md", Kind::Note), None);
 
-    let root = env::temp_dir().join(format!("mdreader-test-{}", process::id()));
+    let root = temporary_folder("links");
     fs::create_dir_all(root.join("docs/folder.png")).expect("temporary folder");
     fs::create_dir_all(root.join("other")).expect("temporary folder");
     fs::write(root.join("other/a.png"), "x").expect("temporary file");
@@ -168,7 +174,7 @@ fn links_and_images_get_the_right_address() {
         "href=\"#images\"",
         "<img src=\"/img?p=images/photo.png\" alt=\"Blue rectangle with a white circle\">",
         "src=\"/img?p=images/a%C3%B1o%20nuevo.jpg\"",
-        "src=\"/img?p=./images/../images/wide.webp\"",
+        "src=\"/img?p=images/wide.webp\"",
         "<img src=\"/img?p=images/photo.png\" width=\"120\" alt=\"Small copy\">",
         "<img alt=\"A missing picture\">",
         "<img alt=\"A remote picture\">",
@@ -180,6 +186,44 @@ fn links_and_images_get_the_right_address() {
     }
     assert_eq!(page.matches("href=\"/note?").count(), 5);
     assert_eq!(page.matches(" src=").count(), 5);
+}
+
+#[test]
+fn every_spelling_of_an_image_gets_one_address() {
+    let text = "![](images/photo.png) ![](IMAGES/Photo.PNG) ![](images%5Cphoto.png)
+        ![](notes/../images/./photo.png) ![](../fixtures/images/photo.png)";
+    let page = render::document_page(Document::new(fixture("test.md"), text));
+    let count = page.matches("src=\"/img?p=images/photo.png\"").count();
+    assert_eq!(count, 5, "{page}");
+}
+
+#[test]
+fn large_images_are_limited_one_by_one_and_together() {
+    const LIMIT: u64 = 50 * 1024 * 1024;
+    let root = temporary_folder("sizes");
+    let create = |name: &str, size| {
+        let file = fs::File::create(root.join(name)).expect("temporary file");
+        file.set_len(size).expect("temporary file has room");
+    };
+    create("0.png", LIMIT);
+    create("over.png", LIMIT + 1);
+    for n in 1..12 {
+        fs::hard_link(root.join("0.png"), root.join(format!("{n}.png"))).expect("same drive");
+    }
+    let path = root.join("a.md");
+    let status = |name: &str| {
+        let uri = format!("mdreader://localhost/img?p={name}").parse::<Uri>();
+        respond(&uri.expect("valid address"), Some(&path)).status()
+    };
+    let served = ["0.png", "over.png"].map(status);
+    let mut text = "![](over.png)\n".to_owned();
+    text.extend((0..12).map(|n| format!("![]({n}.png) ![](./{n}.PNG)\n")));
+    let page = render::document_page(Document::new(&path, text));
+    fs::remove_dir_all(&root).expect("temporary folder is removed");
+
+    assert_eq!(served, [StatusCode::OK, StatusCode::NOT_FOUND]);
+    assert!(!page.contains("p=over.png") && page.contains("p=9.png"));
+    assert_eq!(page.matches(" src=").count(), 20, "{page}");
 }
 
 #[test]

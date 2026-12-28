@@ -2,40 +2,26 @@
 //! address that `view` can answer; everything else that is not a web link loses its target.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use pulldown_cmark::{CowStr, Event, Tag, TagEnd};
 use url::Url;
 
+use super::images::Images;
 use crate::document::local_path::{self, Folder, Kind};
 use crate::local_url;
 
 /// An embedded image is its own address, which can be megabytes long.
 const MAX_DESCRIPTION: usize = 200;
 
-/// A visit to the disk takes far longer than formatting a line, so a file full of images
-/// would take minutes. Images after this many get an address unchecked; `view` checks it.
-const MAX_DISK_VISITS: usize = 5_000;
-
 pub struct Rewriter {
-    /// Without a folder no local image can be found.
-    folder: Option<Folder>,
     images: Mutex<Images>,
-}
-
-#[derive(Default)]
-struct Images {
-    /// Every image looked for so far.
-    exists: HashMap<String, bool>,
-    disk_visits: usize,
 }
 
 impl Rewriter {
     pub fn new(folder: Option<Folder>) -> Self {
         Self {
-            folder,
-            images: Mutex::default(),
+            images: Mutex::new(Images::new(folder)),
         }
     }
 
@@ -44,32 +30,11 @@ impl Rewriter {
         match name {
             "href" => link(value),
             "src" => {
-                let path = relative_path(value)?;
-                self.may_show(&path)
-                    .then(|| local_url::write(local_url::IMAGE, &path).into())
+                let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
+                images.address(&relative_path(value)?).map(Cow::from)
             }
             _ => Some(value.into()),
         }
-    }
-
-    fn may_show(&self, path: &str) -> bool {
-        let Some(folder) = &self.folder else {
-            return false;
-        };
-        if !local_path::is_allowed(path, Kind::Image) {
-            return false;
-        }
-        let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(&exists) = images.exists.get(path) {
-            return exists;
-        }
-        images.disk_visits += local_path::cost(path, Kind::Image);
-        if images.disk_visits > MAX_DISK_VISITS {
-            return true;
-        }
-        let exists = folder.find(path, Kind::Image).is_some();
-        images.exists.insert(path.to_owned(), exists);
-        exists
     }
 }
 

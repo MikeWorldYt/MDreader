@@ -9,7 +9,7 @@ use wry::http::header::{
 };
 use wry::http::{Response, StatusCode, Uri};
 
-use crate::document::local_path::{Folder, Kind, image_type};
+use crate::document::local_path::{Folder, Kind, MAX_IMAGE_SIZE, image_type};
 use crate::document::read;
 use crate::{local_url, render};
 
@@ -17,7 +17,6 @@ pub const SCHEME: &str = "mdreader";
 
 const HOST: &str = "localhost";
 const STYLESHEET: &[u8] = include_bytes!("../../assets/style.css");
-const MAX_IMAGE_SIZE: u64 = 50 * 1024 * 1024;
 const POLICY: &str = "default-src 'none'; img-src 'self'; style-src 'self'; \
     style-src-attr 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
