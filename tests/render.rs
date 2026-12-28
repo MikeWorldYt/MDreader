@@ -1,22 +1,73 @@
-//! Checks that ordinary Markdown comes out as the expected HTML.
+//! Checks that Markdown comes out as the expected HTML.
 
 use std::path::Path;
 
+use mdreader::document::Document;
 use mdreader::render;
+
+fn render_fixture(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
+    render::page_for(Some(&path))
+}
+
+fn render_text(text: &str) -> String {
+    render::document_page(&Document {
+        name: "test.md".to_owned(),
+        text: text.to_owned(),
+    })
+}
+
+fn assert_contains(page: &str, parts: &[&str]) {
+    for expected in parts {
+        assert!(page.contains(expected), "missing: {expected}\n{page}");
+    }
+}
 
 #[test]
 fn basic_markdown_is_formatted() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/basic.md");
-    let page = render::page_for(Some(&path));
-    for expected in [
-        "<title>basic.md</title>",
-        "<h1>Basic document</h1>",
-        "<p>A paragraph with <em>emphasis</em>, <strong>strong</strong>, <code>code</code> \
-         and accents: canción, ñ.</p>",
-        "<ul>\n<li>first item</li>\n<li>second item</li>\n</ul>",
-        "<blockquote>\n<p>A quote.</p>\n</blockquote>",
-        "&lt;b&gt;not bold&lt;/b&gt;",
-    ] {
-        assert!(page.contains(expected), "missing: {expected}\n{page}");
-    }
+    assert_contains(
+        &render_fixture("basic.md"),
+        &[
+            "<title>basic.md</title>",
+            "<h1 id=\"basic-document\">Basic document</h1>",
+            "<p>A paragraph with <em>emphasis</em>, <strong>strong</strong>, <code>code</code> \
+             and accents: canción, ñ.</p>",
+            "<ul>\n<li>first item</li>\n<li>second item</li>\n</ul>",
+            "<blockquote>\n<p>A quote.</p>\n</blockquote>",
+            "&lt;b&gt;not bold&lt;/b&gt;",
+        ],
+    );
+}
+
+#[test]
+fn heading_ids_are_unique_and_written_as_on_github() {
+    let page = render_text(
+        "# Año Nuevo: `C++` & más\n\n# a\n\n# a\n\n# a-1\n\n# a\n\n# !!!\n\n\
+         Setext *two*\nlines\n===\n\n# snake_case <b>x</b>",
+    );
+    let ids: Vec<&str> = page
+        .split("<h1")
+        .skip(1)
+        .map(|heading| {
+            heading
+                .strip_prefix(" id=\"")
+                .and_then(|rest| rest.split('"').next())
+                .unwrap_or_default()
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "año-nuevo-c--más",
+            "a",
+            "a-1",
+            "a-1-1",
+            "a-2",
+            "",
+            "setext-two-lines",
+            "snake_case-x"
+        ]
+    );
 }

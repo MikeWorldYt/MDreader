@@ -166,6 +166,7 @@ fn additions_to_the_allowlist_stay_narrow() {
     assert_eq!(page.matches("<input").count(), 1, "{page}");
     assert!(page.contains("disabled=\"\"") && page.contains("type=\"checkbox\""));
     assert!(page.contains("<td style=\"text-align:right\">"), "{page}");
+    assert!(page.contains("id=\"kept\""));
     for removed in [
         "position",
         "evil",
