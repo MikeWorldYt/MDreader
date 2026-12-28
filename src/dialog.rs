@@ -19,6 +19,10 @@ pub const UNREGISTERED: &str = "MDreader is no longer in the \"Open with\" list.
 You can now delete mdreader.exe.";
 
 const CANNOT_SHOW: &str = "MDreader cannot show the document.";
+const NO_WEBVIEW2: &str = "MDreader needs the Microsoft Edge WebView2 Runtime, \
+which is not installed or cannot be used.
+
+Install it from https://developer.microsoft.com/microsoft-edge/webview2/ and try again.";
 
 /// Starts in the folder of the current file, like Notepad.
 pub fn pick_file(parent: &Window, current: Option<&Path>) -> Option<PathBuf> {
@@ -44,7 +48,12 @@ pub fn show_link_error(parent: &Window, error: &dyn Error) {
 }
 
 pub fn show_startup_error(error: &dyn Error) {
-    error_message(CANNOT_SHOW, error).show();
+    // Only checked now, so that a normal start does not wait for it.
+    if wry::webview_version().is_err() {
+        error_message(NO_WEBVIEW2, error).show();
+    } else {
+        error_message(CANNOT_SHOW, error).show();
+    }
 }
 
 pub fn show_setup_done(text: &str) {
