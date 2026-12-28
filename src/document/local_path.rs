@@ -28,11 +28,7 @@ pub enum Kind {
 /// Judges only the text of a path, without touching the disk.
 pub fn is_allowed(relative: &str, kind: Kind) -> bool {
     let path = Path::new(relative);
-    let has_allowed_type = match kind {
-        Kind::Image => image_type(path).is_some(),
-        Kind::Note => extension(path).is_some_and(|given| NOTE_TYPES.contains(&given.as_str())),
-    };
-    has_allowed_type
+    has_type(path, kind)
         && relative.len() <= MAX_LENGTH
         // A colon would name a drive or a hidden data stream.
         && !relative.contains(|c: char| c == ':' || c.is_control())
@@ -41,6 +37,13 @@ pub fn is_allowed(relative: &str, kind: Kind) -> bool {
             Component::Normal(name) => is_ordinary_name(&name.to_string_lossy()),
             Component::Prefix(_) | Component::RootDir => false,
         })
+}
+
+fn has_type(path: &Path, kind: Kind) -> bool {
+    match kind {
+        Kind::Image => image_type(path).is_some(),
+        Kind::Note => extension(path).is_some_and(|given| NOTE_TYPES.contains(&given.as_str())),
+    }
 }
 
 pub fn image_type(path: &Path) -> Option<&'static str> {
@@ -107,7 +110,9 @@ impl Folder {
         }
         let target = target.canonicalize().ok()?;
         let is_same_drive = target.components().next() == self.0.components().next();
-        (is_same_drive && target.is_file()).then(|| without_verbatim_prefix(target))
+        // The type is checked again, because a short name such as `A~1.MD` can hide another.
+        (is_same_drive && has_type(&target, kind) && target.is_file())
+            .then(|| without_verbatim_prefix(target))
     }
 }
 
