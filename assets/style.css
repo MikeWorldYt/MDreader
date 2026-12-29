@@ -1,0 +1,175 @@
+/* Page styles for documents and for the empty and error screens. */
+
+:root {
+  color-scheme: light dark;
+  --background: #ffffff;
+  --text: #1f2328;
+  --muted: #59636e;
+  --border: #d1d9e0;
+  --code-background: #f6f8fa;
+  --link: #0969da;
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --background: #1e1e1e;
+    --text: #d4d4d4;
+    --muted: #9da5b0;
+    --border: #3c3c3c;
+    --code-background: #2a2a2a;
+    --link: #6cb6ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 16px/1.6 "Segoe UI", system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+main {
+  max-width: 824px;
+  margin: 0 auto;
+  padding: 32px;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  margin: 24px 0 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+h1 { font-size: 32px; }
+h2 { font-size: 24px; }
+h3 { font-size: 20px; }
+h4 { font-size: 16px; }
+h5 { font-size: 14px; }
+h6 { font-size: 13px; }
+
+h1, h2 {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+main > :first-child {
+  margin-top: 0;
+}
+
+p, ul, ol, blockquote, pre {
+  margin: 0 0 16px;
+}
+
+ul, ol {
+  padding-left: 32px;
+}
+
+li > ul, li > ol {
+  margin-bottom: 0;
+}
+
+a {
+  color: var(--link);
+}
+
+a:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+blockquote {
+  padding-left: 16px;
+  border-left: 4px solid var(--border);
+  color: var(--muted);
+}
+
+code, pre {
+  background: var(--code-background);
+  font: 14px/1.5 Consolas, monospace;
+}
+
+code {
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+pre {
+  padding: 16px;
+  border-radius: 6px;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+
+pre code {
+  padding: 0;
+}
+
+hr {
+  margin: 24px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+img {
+  max-width: 100%;
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  text-align: center;
+}
+
+.screen h1 {
+  padding: 0;
+  border: 0;
+  font-size: 24px;
+}
+
+.notice {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.path, .hint {
+  color: var(--muted);
+}
+
+.button {
+  display: inline-block;
+  padding: 6px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--code-background);
+  text-decoration: none;
+}
+
+@media (max-width: 599px) {
+  main {
+    padding: 16px;
+  }
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+  }
+
+  main {
+    max-width: none;
+    padding: 0;
+  }
+
+  pre {
+    white-space: pre-wrap;
+  }
+}

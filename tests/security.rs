@@ -1,0 +1,155 @@
+//! Checks each security layer on its own, because one failing must not be enough.
+
+use std::path::{Path, PathBuf};
+
+use mdreader::document::Document;
+use mdreader::render;
+use mdreader::view::navigation::{Decision, decide};
+use mdreader::view::protocol::respond;
+use wry::http::Uri;
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
+}
+
+fn render_text(text: &str) -> String {
+    render::document_page(&Document {
+        name: "test.md".to_owned(),
+        text: text.to_owned(),
+    })
+}
+
+fn content(page: &str) -> &str {
+    let start = page.find("<main>").expect("page has a main element");
+    &page[start..]
+}
+
+#[test]
+fn hostile_document_keeps_no_active_content() {
+    let page = render::page_for(Some(&fixture("hostile.md")));
+    let content = content(&page).to_lowercase();
+    for tag in [
+        "script", "style", "meta", "base", "link", "iframe", "object", "embed", "form", "input",
+        "button", "svg",
+    ] {
+        assert!(!content.contains(&format!("<{tag}")), "<{tag}> survived");
+    }
+    for attribute in [
+        "onclick",
+        "onerror",
+        "onload",
+        "onmouseover",
+        "style=",
+        "target=",
+    ] {
+        assert!(!content.contains(attribute), "{attribute} survived");
+    }
+    for scheme in ["javascript:", "vbscript:", "data:", "file:"] {
+        assert!(
+            !content.contains(&format!("href=\"{scheme}")),
+            "{scheme} link survived"
+        );
+    }
+}
+
+#[test]
+fn document_cannot_leave_the_main_element() {
+    let page = render::page_for(Some(&fixture("hostile.md")));
+    assert_eq!(page.matches("</main>").count(), 1);
+    assert_eq!(page.matches("</body>").count(), 1);
+    assert!(page.contains("Text after the closing tags."));
+}
+
+#[test]
+fn code_blocks_stay_text() {
+    let page = render_text("```\n<script>alert(1)</script>\n```");
+    assert!(page.contains("&lt;script&gt;"));
+    assert!(!page.contains("<script"));
+}
+
+#[test]
+fn file_names_and_paths_are_escaped() {
+    let page = render::document_page(&Document {
+        name: "</title><script>x</script>".to_owned(),
+        text: String::new(),
+    });
+    assert!(!page.contains("<script"));
+
+    let page = render::page_for(Some(Path::new("C:/missing/<img src=x>&.md")));
+    assert!(page.contains("Cannot open this file"));
+    assert!(!page.contains("<img"));
+}
+
+#[test]
+fn every_response_has_the_security_headers() {
+    let hostile = fixture("hostile.md");
+    for (address, status) in [
+        ("mdreader://localhost/", 200),
+        ("mdreader://localhost/?1", 404),
+        ("mdreader://localhost/?", 404),
+        ("mdreader://localhost/style.css", 200),
+        ("mdreader://localhost/../Cargo.toml", 404),
+        ("mdreader://localhost/img?p=C:/Windows/win.ini", 404),
+        ("mdreader://localhost.evil.com/", 404),
+        ("mdreader://evil.com/", 404),
+    ] {
+        let response = respond(&Uri::from_static(address), Some(&hostile));
+        let header = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        assert_eq!(response.status(), status, "{address}");
+        let policy = header("content-security-policy");
+        assert!(policy.starts_with("default-src 'none';"), "{address}");
+        assert!(!policy.contains("script-src"), "{address}");
+        assert_eq!(header("x-content-type-options"), "nosniff", "{address}");
+        assert_eq!(header("x-dns-prefetch-control"), "off", "{address}");
+        assert_eq!(header("cache-control"), "no-store", "{address}");
+    }
+}
+
+#[test]
+fn only_the_page_itself_may_be_navigated_to() {
+    for url in [
+        "http://mdreader.localhost/",
+        "http://mdreader.localhost/#heading",
+        "http://mdreader.localhost:80/",
+    ] {
+        assert_eq!(decide(url, false), Decision::Allow, "{url}");
+    }
+    for url in [
+        "http://mdreader.localhost.evil.com/",
+        "http://mdreader.localhost@evil.com/",
+        "http://user:pass@mdreader.localhost/",
+        "http://mdreader.localhost:8080/",
+        "https://mdreader.localhost/",
+        "http://evil.com/#http://mdreader.localhost/",
+        "http://mdreader.localhost/style.css",
+        "http://mdreader.localhost/?q=1",
+        "http://mdreader.localhost//evil.com",
+        "https://example.com/",
+        "file:///C:/Windows/win.ini",
+        "javascript:alert(1)",
+        "data:text/html,x",
+        "about:blank",
+        "ms-settings:",
+        "not a url",
+        "",
+    ] {
+        assert_eq!(decide(url, false), Decision::Deny, "{url}");
+        assert_eq!(decide(url, true), Decision::Deny, "{url}");
+    }
+}
+
+#[test]
+fn a_document_cannot_open_the_file_picker() {
+    let url = "http://mdreader.localhost/open";
+    assert_eq!(decide(url, true), Decision::OpenFile);
+    assert_eq!(decide(url, false), Decision::Deny);
+}

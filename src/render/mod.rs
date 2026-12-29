@@ -1,0 +1,34 @@
+//! Turns a file into the final HTML page: the document, or a screen explaining its absence.
+
+mod markdown;
+mod nesting;
+mod page;
+mod sanitize;
+mod tags;
+
+use std::path::Path;
+
+use crate::document::{Document, load};
+
+/// Reads the file on every call, which is what makes F5 a reload from disk.
+pub fn page_for(path: Option<&Path>) -> String {
+    let Some(path) = path else {
+        return page::empty();
+    };
+    match load(path) {
+        Ok(document) => document_page(&document),
+        Err(error) => page::error(path, &error),
+    }
+}
+
+pub fn document_page(document: &Document) -> String {
+    let html = markdown::to_html(&document.text);
+    match sanitize::clean(&html) {
+        Some(content) => page::document(&document.name, &content),
+        None => page::plain_text(
+            &document.name,
+            &document.text,
+            "Too deeply nested to format. Shown as plain text.",
+        ),
+    }
+}
