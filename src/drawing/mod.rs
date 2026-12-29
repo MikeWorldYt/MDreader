@@ -3,8 +3,11 @@
 
 mod diagram;
 mod formula;
+mod lost_text;
 mod process;
 mod server;
+mod stand_ins;
+mod syntax;
 mod wire;
 
 use std::sync::atomic::{AtomicUsize, Ordering};

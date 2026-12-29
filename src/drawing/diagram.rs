@@ -1,8 +1,9 @@
 //! Turns Mermaid into SVG. Runs only in a drawing process.
 
-use mermaid_rs_renderer::ir::DiagramKind;
 use mermaid_rs_renderer::layout::DiagramData;
 use mermaid_rs_renderer::{LayoutConfig, Theme, compute_layout, parse_mermaid_strict, render_svg};
+
+use super::{lost_text, stand_ins, syntax};
 
 /// The library's own are nearly white or gray. These keep dark text readable.
 const PIE_COLORS: [&str; 12] = [
@@ -10,12 +11,12 @@ const PIE_COLORS: [&str; 12] = [
     "#bef264", "#cbd5e1", "#d8b4a0", "#5eead4",
 ];
 
-/// `None` when the diagram is invalid or not supported. Styles in `%%{init}%%` are ignored,
-/// so that every diagram suits both themes of the page.
+/// `None` when the diagram is invalid or not supported, or would lose some of its text. Styles
+/// in `%%{init}%%` are ignored, so that every diagram suits both themes of the page.
 pub fn svg(source: &str) -> Option<String> {
-    let mut graph = parse_mermaid_strict(source).ok()?.graph;
-    // The library cuts the text of its cards at the first space.
-    if graph.kind == DiagramKind::Kanban {
+    let source = stand_ins::hide(source)?;
+    let mut graph = parse_mermaid_strict(&source).ok()?.graph;
+    if !syntax::is_supported(&source, &graph) {
         return None;
     }
     // An image cannot be clicked.
@@ -31,5 +32,6 @@ pub fn svg(source: &str) -> Option<String> {
     if matches!(layout.diagram, DiagramData::Error(_)) {
         return None;
     }
-    Some(render_svg(&layout, &theme, &config))
+    let svg = render_svg(&layout, &theme, &config);
+    lost_text::is_complete(&source, &graph, &svg).then(|| stand_ins::show(&svg))
 }
