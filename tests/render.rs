@@ -41,6 +41,12 @@ fn basic_markdown_is_formatted() {
 }
 
 #[test]
+fn windows_line_endings_render_like_unix_ones() {
+    let unix = "---\ntitle: A\n---\n\n> [!NOTE]\n> Text\n\n```\ncode\n```\n";
+    assert_eq!(render_text(&unix.replace('\n', "\r\n")), render_text(unix));
+}
+
+#[test]
 fn extended_markdown_is_formatted() {
     let page = render_fixture("sample.md");
     assert_contains(

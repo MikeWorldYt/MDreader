@@ -19,9 +19,14 @@ pub struct Document {
 
 impl Document {
     pub fn new(path: impl Into<PathBuf>, text: impl Into<String>) -> Self {
+        let mut text = text.into();
+        // CRLF would otherwise reach the page and the block parsers.
+        if text.contains('\r') {
+            text = text.replace("\r\n", "\n");
+        }
         Self {
             path: path.into(),
-            text: text.into(),
+            text,
             notices: Vec::new(),
         }
     }
