@@ -3,10 +3,12 @@
 pub mod app;
 pub mod association;
 pub mod cli;
+pub mod content;
 pub mod dialog;
 pub mod document;
 pub mod drawing;
 mod local_url;
 pub mod render;
+mod session;
 mod shell;
 pub mod view;

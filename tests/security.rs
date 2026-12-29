@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use mdreader::content::Content;
 use mdreader::document::Document;
 use mdreader::render;
 use mdreader::view::navigation::{Decision, Shown, decide};
@@ -118,7 +119,7 @@ fn file_names_and_paths_are_escaped() {
 
 #[test]
 fn every_response_has_the_security_headers() {
-    let hostile = fixture("hostile.md");
+    let hostile = Content::File(fixture("hostile.md"));
     for (address, status) in [
         ("mdreader://localhost/", 200),
         ("mdreader://localhost/?1", 404),
@@ -129,7 +130,7 @@ fn every_response_has_the_security_headers() {
         ("mdreader://localhost.evil.com/", 404),
         ("mdreader://evil.com/", 404),
     ] {
-        let response = respond(&Uri::from_static(address), Some(&hostile), &|| true);
+        let response = respond(&Uri::from_static(address), &hostile, &|| true);
         let header = |name: &str| {
             response
                 .headers()
@@ -151,7 +152,7 @@ fn every_response_has_the_security_headers() {
 #[test]
 fn pages_nobody_waits_for_are_not_rendered() {
     let uri = Uri::from_static("mdreader://localhost/");
-    let response = respond(&uri, Some(&fixture("hostile.md")), &|| false);
+    let response = respond(&uri, &Content::File(fixture("hostile.md")), &|| false);
     assert_eq!(response.status(), 404);
 }
 
@@ -159,7 +160,8 @@ fn pages_nobody_waits_for_are_not_rendered() {
 fn only_screens_may_open_the_file_picker() {
     let is_screen = |file: Option<&str>| {
         let uri = Uri::from_static("mdreader://localhost/");
-        let response = respond(&uri, file.map(fixture).as_deref(), &|| true);
+        let content = file.map_or(Content::Nothing, |file| Content::File(fixture(file)));
+        let response = respond(&uri, &content, &|| true);
         response.extensions().get::<Screen>().is_some()
     };
     assert!(is_screen(None) && is_screen(Some("missing.md")));
@@ -233,15 +235,18 @@ fn note_links_carry_the_decoded_path() {
 }
 
 #[test]
-fn links_of_the_document_before_are_denied() {
-    for (url, expected) in [
-        ("http://mdreader.localhost/", Decision::Allow),
-        ("http://mdreader.localhost/#heading", Decision::Deny),
-        ("http://mdreader.localhost/#", Decision::Deny),
-        ("http://mdreader.localhost/note?p=a.md", Decision::Deny),
-        ("http://mdreader.localhost/open", Decision::Deny),
+fn links_of_the_page_before_are_denied() {
+    for url in [
+        "http://mdreader.localhost/",
+        "http://mdreader.localhost/#heading",
+        "http://mdreader.localhost/#",
+        "http://mdreader.localhost/note?p=a.md",
+        "http://mdreader.localhost/open",
+        "http://mdreader.localhost/edit",
+        "http://mdreader.localhost/edit?n=1",
+        "http://mdreader.localhost/view",
     ] {
-        assert_eq!(decide(url, Shown::OldDocument), expected, "{url}");
+        assert_eq!(decide(url, Shown::OldPage), Decision::Deny, "{url}");
     }
 }
 

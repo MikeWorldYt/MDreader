@@ -19,7 +19,7 @@ mod tags;
 
 use std::path::Path;
 
-pub use page::Page;
+pub use page::{Page, editor};
 
 use crate::document::{Document, MAX_FORMATTED, Notice, load};
 use crate::drawing::IsWanted;

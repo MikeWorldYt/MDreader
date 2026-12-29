@@ -2,7 +2,6 @@
 //! the window. Each page has a thread of its own, so it never waits for the page before it.
 
 use std::borrow::Cow;
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, SendError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -10,13 +9,14 @@ use std::{io, thread};
 
 use wry::http::{Response, Uri};
 
+use super::navigation::Shown;
 use super::protocol;
-use crate::app::CurrentFile;
+use crate::content::{Content, Current};
 use crate::drawing::IsWanted;
 
 type Answer = Response<Cow<'static, [u8]>>;
-/// Gets the address, the current file, and whether the page is still wanted.
-type Handler = dyn Fn(&Uri, Option<&Path>, IsWanted) -> Answer + Send + Sync;
+/// Gets the address, the content of the page, and whether the page is still wanted.
+type Handler = dyn Fn(&Uri, &Content, IsWanted) -> Answer + Send + Sync;
 
 struct Job {
     uri: Uri,
@@ -24,19 +24,19 @@ struct Job {
 }
 
 pub struct Server {
-    current: CurrentFile,
+    current: Current,
     handler: Arc<Handler>,
     page: Mutex<Option<Page>>,
 }
 
 impl Server {
-    pub fn new(current: CurrentFile) -> Self {
+    pub fn new(current: Current) -> Self {
         Self::with_handler(current, protocol::respond)
     }
 
     fn with_handler(
-        current: CurrentFile,
-        handler: impl Fn(&Uri, Option<&Path>, IsWanted) -> Answer + Send + Sync + 'static,
+        current: Current,
+        handler: impl Fn(&Uri, &Content, IsWanted) -> Answer + Send + Sync + 'static,
     ) -> Self {
         Self {
             current,
@@ -45,11 +45,17 @@ impl Server {
         }
     }
 
-    /// Whether the last page answered is a screen instead of a document.
-    pub fn is_screen(&self) -> bool {
-        let page = self.page();
-        page.as_ref()
-            .is_some_and(|page| page.is_screen.load(Ordering::Relaxed))
+    /// What the last page answered is.
+    pub fn shown(&self) -> Shown {
+        match &*self.page() {
+            Some(page) if page.is_screen.load(Ordering::Relaxed) => Shown::Screen,
+            Some(page) => match *page.content {
+                Content::Editor(..) => Shown::Editor,
+                Content::Unsaved(_) => Shown::Unsaved,
+                Content::Nothing | Content::File(_) => Shown::Document,
+            },
+            None => Shown::Document,
+        }
     }
 
     fn page(&self) -> MutexGuard<'_, Option<Page>> {
@@ -59,9 +65,10 @@ impl Server {
     pub fn answer(&self, uri: Uri, reply: impl FnOnce(Answer) + Send + 'static) {
         let reply = Box::new(reply);
         let mut page = self.page();
-        if protocol::is_page(&uri) {
+        let current = self.current.get();
+        if protocol::is_page(&uri, &current) {
             // Replacing the old page also gives up all its requests.
-            *page = Page::start(self.current.get(), Arc::clone(&self.handler)).ok();
+            *page = Page::start(current, Arc::clone(&self.handler)).ok();
         }
         let job = Job { uri, reply };
         let unanswered = match &*page {
@@ -77,15 +84,17 @@ impl Server {
 /// The thread that answers for one page: first the page itself, then its images and diagrams.
 struct Page {
     jobs: mpsc::Sender<Job>,
+    content: Arc<Content>,
     is_wanted: Arc<AtomicBool>,
     is_screen: Arc<AtomicBool>,
 }
 
 impl Page {
-    fn start(file: Option<PathBuf>, handler: Arc<Handler>) -> io::Result<Self> {
+    fn start(content: Arc<Content>, handler: Arc<Handler>) -> io::Result<Self> {
         let (jobs, received) = mpsc::channel::<Job>();
         let is_wanted = Arc::new(AtomicBool::new(true));
         let is_screen = Arc::new(AtomicBool::new(false));
+        let file = Arc::clone(&content);
         let (wanted, screen) = (Arc::clone(&is_wanted), Arc::clone(&is_screen));
         thread::Builder::new()
             .name("page".to_owned())
@@ -95,7 +104,7 @@ impl Page {
                 for job in received {
                     let answer = if is_wanted() {
                         protocol::diagram(&job.uri, &diagrams)
-                            .unwrap_or_else(|| handler(&job.uri, file.as_deref(), &is_wanted))
+                            .unwrap_or_else(|| handler(&job.uri, &file, &is_wanted))
                     } else {
                         protocol::not_found()
                     };
@@ -110,6 +119,7 @@ impl Page {
             })?;
         Ok(Self {
             jobs,
+            content,
             is_wanted,
             is_screen,
         })
@@ -124,10 +134,12 @@ impl Drop for Page {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::sync::mpsc::Receiver;
     use std::time::Duration;
 
     use super::*;
+    use crate::document::Document;
 
     const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -145,7 +157,7 @@ mod tests {
         let (finish, finished) = mpsc::channel::<()>();
         let (started, starts) = mpsc::channel();
         let slow = Mutex::new(Some(finished));
-        let server = Server::with_handler(CurrentFile::default(), move |uri, _, is_wanted| {
+        let server = Server::with_handler(Current::default(), move |uri, _, is_wanted| {
             let _ = started.send(uri.path().to_owned());
             let slow = slow.lock().expect("not poisoned").take();
             if let Some(finished) = slow {
@@ -190,16 +202,23 @@ mod tests {
     }
 
     #[test]
-    fn knows_whether_the_last_page_is_a_screen() {
-        let current = CurrentFile::default();
+    fn knows_what_the_last_page_is() {
+        let current = Current::default();
         let server = Server::new(current.clone());
-        assert!(!server.is_screen());
-        assert_eq!(ask(&server, "/").recv_timeout(PATIENCE), Ok(200));
-        assert!(server.is_screen());
-        current.set(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/basic.md"));
-        for path in ["/", "/style.css"] {
-            assert_eq!(ask(&server, path).recv_timeout(PATIENCE), Ok(200));
-            assert!(!server.is_screen());
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/basic.md");
+        let text = || Document::new(&file, "text");
+        for (content, shown) in [
+            (Content::Nothing, Shown::Screen),
+            (Content::File(file.clone()), Shown::Document),
+            (Content::Editor(text(), 1), Shown::Editor),
+            (Content::Unsaved(text()), Shown::Unsaved),
+        ] {
+            let address = content.address();
+            current.set(content);
+            for path in [&address, "/style.css"] {
+                assert_eq!(ask(&server, path).recv_timeout(PATIENCE), Ok(200));
+                assert_eq!(server.shown(), shown);
+            }
         }
     }
 }

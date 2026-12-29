@@ -3,8 +3,10 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use rfd::{FileDialog, MessageDialog, MessageLevel};
+use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 use tao::window::Window;
+
+use crate::document::{EditError, Question, SaveError};
 
 pub const REGISTERED: &str = "MDreader is now in the \"Open with\" list of .md and .mdx files.
 
@@ -29,6 +31,17 @@ which is not installed or cannot be used.
 
 Install it from https://developer.microsoft.com/microsoft-edge/webview2/ and try again.";
 
+const SAVE: &str = "Save";
+const DISCARD: &str = "Don't save";
+const CANCEL: &str = "Cancel";
+
+/// What to do with unsaved text.
+pub enum Choice {
+    Save,
+    Discard,
+    Cancel,
+}
+
 /// Starts in the folder of the current file, like Notepad.
 pub fn pick_file(parent: &Window, current: Option<&Path>) -> Option<PathBuf> {
     let mut dialog = FileDialog::new()
@@ -50,6 +63,42 @@ pub fn show_link_error(parent: &Window, error: &dyn Error) {
     error_message("This link cannot be opened.", error)
         .set_parent(parent)
         .show();
+}
+
+pub fn show_edit_error(parent: &Window, error: &EditError) {
+    error_message("This file cannot be edited.", error)
+        .set_parent(parent)
+        .show();
+}
+
+pub fn show_save_error(parent: &Window, error: &SaveError) {
+    error_message("The file was not saved.", error)
+        .set_parent(parent)
+        .show();
+}
+
+/// Closing the dialog counts as "Cancel".
+pub fn ask_to_save(parent: &Window, name: &str) -> Choice {
+    let question = format!("Do you want to save the changes to {name}?");
+    let buttons = MessageButtons::YesNoCancelCustom(SAVE.into(), DISCARD.into(), CANCEL.into());
+    let answer = message(MessageLevel::Warning, &question)
+        .set_buttons(buttons)
+        .set_parent(parent)
+        .show();
+    match answer {
+        MessageDialogResult::Custom(label) if label == SAVE => Choice::Save,
+        MessageDialogResult::Custom(label) if label == DISCARD => Choice::Discard,
+        _ => Choice::Cancel,
+    }
+}
+
+pub fn ask_to_continue(parent: &Window, question: &Question) -> bool {
+    let buttons = MessageButtons::OkCancelCustom(SAVE.into(), CANCEL.into());
+    let answer = message(MessageLevel::Warning, &question.to_string())
+        .set_buttons(buttons)
+        .set_parent(parent)
+        .show();
+    answer == MessageDialogResult::Custom(SAVE.into())
 }
 
 pub fn show_startup_error(error: &dyn Error) {

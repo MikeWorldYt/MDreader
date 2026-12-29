@@ -10,6 +10,7 @@ use wry::http::header::{
 };
 use wry::http::{Response, StatusCode, Uri};
 
+use crate::content::Content;
 use crate::document::local_path::{Folder, Kind, MAX_IMAGE_SIZE, image_type};
 use crate::document::read;
 use crate::drawing::IsWanted;
@@ -21,6 +22,9 @@ const HOST: &str = "localhost";
 const STYLESHEET: &[u8] = include_bytes!("../../assets/style.css");
 const POLICY: &str = "default-src 'none'; img-src 'self'; style-src 'self'; \
     style-src-attr 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+/// The editor shows only text, so its page has no images and no styles of its own.
+const EDITOR_POLICY: &str = "default-src 'none'; style-src 'self'; base-uri 'none'; \
+    form-action 'none'; frame-ancestors 'none'";
 
 /// Marks the response with a page that may open the file picker.
 #[derive(Clone, Copy)]
@@ -31,41 +35,55 @@ pub struct Screen;
 pub struct Diagrams(Arc<[String]>);
 
 /// Images such as `/?1`, `/?2` do not count, or each would render the document again.
-pub fn is_page(uri: &Uri) -> bool {
-    uri.host() == Some(HOST) && uri.path() == "/" && uri.query().is_none()
+pub fn is_page(uri: &Uri, current: &Content) -> bool {
+    let address = uri.path_and_query().map(|address| address.as_str());
+    uri.host() == Some(HOST) && address == Some(current.address().as_str())
 }
 
 /// Gives up when `is_wanted` turns false, because nobody will see the answer then.
 /// `wry` maps `http://mdreader.<host>/` to `mdreader://<host>/`, for any host.
-pub fn respond(
-    uri: &Uri,
-    current: Option<&Path>,
-    is_wanted: IsWanted,
-) -> Response<Cow<'static, [u8]>> {
+pub fn respond(uri: &Uri, current: &Content, is_wanted: IsWanted) -> Response<Cow<'static, [u8]>> {
     if uri.host() != Some(HOST) {
         return not_found();
     }
+    if is_page(uri, current) {
+        return page(current, is_wanted);
+    }
     match uri.path() {
-        "/" if is_page(uri) => match render::page_for(current, is_wanted) {
-            Some(page) => {
-                let html = page.html.into_bytes();
-                let mut response =
-                    response(StatusCode::OK, "text/html; charset=utf-8", html.into());
-                if page.is_screen {
-                    response.extensions_mut().insert(Screen);
-                }
-                let diagrams = Diagrams(page.diagrams.into());
-                response.extensions_mut().insert(diagrams);
-                response
-            }
-            None => not_found(),
-        },
         "/style.css" => response(StatusCode::OK, "text/css; charset=utf-8", STYLESHEET.into()),
         local_url::IMAGE => current
+            .path()
             .and_then(|document| image(document, uri.query()))
             .unwrap_or_else(not_found),
         _ => not_found(),
     }
+}
+
+fn page(current: &Content, is_wanted: IsWanted) -> Response<Cow<'static, [u8]>> {
+    let page = match current {
+        Content::Editor(document, _) => {
+            let html = render::editor(document).html.into_bytes();
+            let mut response = response(StatusCode::OK, "text/html; charset=utf-8", html.into());
+            let policy = HeaderValue::from_static(EDITOR_POLICY);
+            response
+                .headers_mut()
+                .insert(CONTENT_SECURITY_POLICY, policy);
+            return response;
+        }
+        Content::Unsaved(document) => Some(render::document_page(document.clone(), is_wanted)),
+        Content::Nothing | Content::File(_) => render::page_for(current.path(), is_wanted),
+    };
+    let Some(page) = page else {
+        return not_found();
+    };
+    let html = page.html.into_bytes();
+    let mut response = response(StatusCode::OK, "text/html; charset=utf-8", html.into());
+    if page.is_screen {
+        response.extensions_mut().insert(Screen);
+    }
+    let diagrams = Diagrams(page.diagrams.into());
+    response.extensions_mut().insert(diagrams);
+    response
 }
 
 /// `None` when the address is not one of a diagram.

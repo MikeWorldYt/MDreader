@@ -2,6 +2,7 @@
 //! Knows nothing about windows or HTML.
 
 mod draft;
+mod draft_error;
 mod encoding;
 mod line_ending;
 mod load;
@@ -11,7 +12,8 @@ mod replace;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-pub use draft::{Draft, EditError, Question, SaveError};
+pub use draft::Draft;
+pub use draft_error::{EditError, Question, SaveError};
 pub use load::{load, read};
 
 /// Larger texts are shown without formatting and cannot be edited. Formatting this much takes

@@ -377,6 +377,40 @@ a[href] img:not([src]) {
   border-color: currentColor;
 }
 
+/* Switches between the document and its text. */
+.mode {
+  position: absolute;
+  top: 4px;
+  right: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+a.mode:not(:hover, :focus-visible) {
+  color: var(--muted);
+}
+
+a.mode:hover {
+  background: var(--code-background);
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 32px);
+  margin-top: 32px;
+  padding: 16px 32px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  outline: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 14px/1.5 Consolas, monospace;
+  resize: none;
+}
+
 .screen {
   display: flex;
   flex-direction: column;
@@ -419,6 +453,10 @@ a[href] img:not([src]) {
 
 @media (max-width: 599px) {
   main {
+    padding: 32px 16px 16px;
+  }
+
+  textarea {
     padding: 16px;
   }
 }
@@ -426,6 +464,19 @@ a[href] img:not([src]) {
 @media print {
   :root {
     color-scheme: light;
+  }
+
+  .mode {
+    display: none;
+  }
+
+  /* All of the text, not only the part in the window. */
+  textarea {
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    field-sizing: content;
   }
 
   main {

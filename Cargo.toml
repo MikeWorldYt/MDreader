@@ -3,7 +3,7 @@ name = "mdreader"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.92"
-description = "Lightweight read-only Markdown viewer for Windows"
+description = "Lightweight Markdown viewer and editor for Windows"
 publish = false
 
 [dependencies]
@@ -13,7 +13,7 @@ mermaid-rs-renderer = { version = "0.3.1", default-features = false }
 percent-encoding = "2.3.2"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 pulldown-latex = "0.8.0"
-rfd = { version = "0.18.0", default-features = false }
+rfd = { version = "0.18.0", default-features = false, features = ["common-controls-v6"] }
 tao = "0.38.0"
 url = "2.5.9"
 webview2-com = "0.39"
@@ -21,6 +21,7 @@ windows = { version = "0.62", features = [
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_JobObjects",
+    "Win32_System_Shutdown",
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
