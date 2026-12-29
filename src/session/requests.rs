@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 
 /// How much typing a crash of the page or a Windows shutdown can lose.
 const INTERVAL: Duration = Duration::from_millis(500);
-/// A page that needs longer than this to answer does not work any more.
-const PATIENCE: Duration = Duration::from_secs(2);
+/// After this the user is asked whether to go on waiting.
+const PATIENCE: Duration = Duration::from_secs(4);
+const MORE_PATIENCE: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -15,6 +16,13 @@ pub enum Action {
     Open,
     Reload,
     Close,
+}
+
+impl Action {
+    /// Whether the text box may be gone afterwards.
+    pub fn leaves_editor(self) -> bool {
+        self != Self::Save
+    }
 }
 
 struct Waiting {
@@ -27,6 +35,8 @@ struct Waiting {
 pub struct Requests {
     asked: u64,
     answered: u64,
+    /// The last question whose answer had a text, 0 for none of this page.
+    received: u64,
     /// Answers up to this one belong to a page that is gone.
     outdated: u64,
     next: Option<Instant>,
@@ -63,33 +73,55 @@ impl Requests {
         self.answered == self.asked
     }
 
-    /// Runs the action after the answer to `question`.
-    pub fn wait(&mut self, action: Action, question: u64, now: Instant) {
+    /// Runs the action after the answer to the next question.
+    pub fn wait(&mut self, action: Action, now: Instant) {
         let waiting = self.waiting.get_or_insert(Waiting {
-            question,
+            question: 0,
             until: now + PATIENCE,
             actions: Vec::new(),
         });
-        waiting.question = question;
+        waiting.question = self.asked + 1;
         if !waiting.actions.contains(&action) {
             waiting.actions.push(action);
         }
     }
 
-    /// `None` for an answer that must be ignored, else the actions that waited for it.
-    pub fn answer(&mut self, question: u64) -> Option<Vec<Action>> {
-        if question <= self.outdated {
-            return None;
-        }
-        self.answered = self.answered.max(question);
-        let waiting = self.waiting.take_if(|waiting| waiting.question <= question);
-        Some(waiting.map(|waiting| waiting.actions).unwrap_or_default())
+    /// Whether to keep the user from typing, because the text box is about to go.
+    pub fn is_leaving(&self) -> bool {
+        let mut actions = self.waiting.iter().flat_map(|waiting| &waiting.actions);
+        actions.any(|action| action.leaves_editor())
     }
 
-    /// The actions that have waited too long.
-    pub fn overdue(&mut self, now: Instant) -> Vec<Action> {
-        let waiting = self.waiting.take_if(|waiting| waiting.until <= now);
+    /// Whether the answer is from the current page.
+    pub fn accept(&mut self, question: u64) -> bool {
+        self.answered = self.answered.max(question);
+        question > self.outdated
+    }
+
+    pub fn received(&self) -> u64 {
+        self.received
+    }
+
+    pub fn set_received(&mut self, question: u64) {
+        self.received = question;
+    }
+
+    /// The actions that waited for this answer.
+    pub fn take(&mut self, question: u64) -> Vec<Action> {
+        let waiting = self.waiting.take_if(|waiting| waiting.question <= question);
         waiting.map(|waiting| waiting.actions).unwrap_or_default()
+    }
+
+    pub fn is_overdue(&self, now: Instant) -> bool {
+        self.waiting
+            .as_ref()
+            .is_some_and(|waiting| waiting.until <= now)
+    }
+
+    pub fn wait_longer(&mut self, now: Instant) {
+        if let Some(waiting) = &mut self.waiting {
+            waiting.until = now + MORE_PATIENCE;
+        }
     }
 
     pub fn wake_at(&self) -> Option<Instant> {
@@ -104,53 +136,57 @@ mod tests {
 
     #[test]
     fn actions_wait_for_a_question_asked_after_them() {
-        let now = Instant::now();
         let mut requests = Requests::default();
         let regular = requests.ask();
+        requests.wait(Action::Save, Instant::now());
         let latest = requests.ask();
-        requests.wait(Action::Save, latest, now);
-        assert_eq!(requests.answer(regular), Some(vec![]));
-        assert_eq!(requests.answer(latest), Some(vec![Action::Save]));
-        assert_eq!(requests.answer(latest), Some(vec![]));
+        assert!(requests.accept(regular) && requests.accept(latest));
+        assert_eq!(requests.take(regular), []);
+        assert_eq!(requests.take(latest), [Action::Save]);
+        assert_eq!(requests.take(latest), []);
     }
 
     #[test]
     fn actions_keep_their_order_and_do_not_repeat() {
-        let now = Instant::now();
         let mut requests = Requests::default();
         for action in [Action::Save, Action::Close, Action::Close] {
-            let question = requests.ask();
-            requests.wait(action, question, now);
+            assert_eq!(requests.is_leaving(), requests.asked == 2);
+            requests.wait(action, Instant::now());
+            requests.ask();
         }
-        assert_eq!(requests.answer(2), Some(vec![]));
-        assert_eq!(requests.answer(3), Some(vec![Action::Save, Action::Close]));
+        assert_eq!(requests.take(2), []);
+        assert_eq!(requests.take(3), [Action::Save, Action::Close]);
+        assert!(!requests.is_leaving());
     }
 
     #[test]
     fn answers_of_the_page_before_are_ignored() {
         let mut requests = Requests::default();
+        requests.wait(Action::Close, Instant::now());
         let old = requests.ask();
-        requests.wait(Action::Close, old, Instant::now());
+        requests.set_received(old);
         requests.stop();
-        assert_eq!(requests.answer(old), None);
-        assert_eq!(requests.wake_at(), None);
+        assert!(!requests.accept(old));
+        assert_eq!((requests.received(), requests.wake_at()), (0, None));
         let new = requests.ask();
-        assert_eq!(requests.answer(new), Some(vec![]));
+        assert!(requests.accept(new));
     }
 
     #[test]
-    fn a_page_that_does_not_answer_holds_nothing_up() {
+    fn a_page_that_does_not_answer_is_noticed() {
         let now = Instant::now();
         let mut requests = Requests::default();
         requests.start(now);
         assert!(requests.is_due(now));
-        let question = requests.ask();
-        requests.wait(Action::Close, question, now);
+        requests.wait(Action::Close, now);
+        requests.ask();
         assert!(!requests.is_due(now + INTERVAL));
-        assert_eq!(requests.overdue(now + INTERVAL), []);
+        assert!(!requests.is_overdue(now + INTERVAL));
         assert!(requests.wake_at().is_some_and(|at| at <= now + PATIENCE));
-        assert_eq!(requests.overdue(now + PATIENCE), [Action::Close]);
-        assert_eq!(requests.overdue(now + PATIENCE), []);
+        assert!(requests.is_overdue(now + PATIENCE));
+        requests.wait_longer(now + PATIENCE);
+        assert!(!requests.is_overdue(now + PATIENCE));
+        assert!(requests.is_overdue(now + PATIENCE + MORE_PATIENCE));
     }
 
     #[test]

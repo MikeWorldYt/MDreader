@@ -9,6 +9,6 @@ pub mod document;
 pub mod drawing;
 mod local_url;
 pub mod render;
-mod session;
+pub mod session;
 mod shell;
 pub mod view;

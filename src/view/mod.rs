@@ -1,11 +1,14 @@
 //! Builds the native window and the locked-down webview inside it.
 
+mod crash;
 pub mod editor;
 mod keys;
 pub mod navigation;
 pub mod protocol;
 mod server;
 mod shutdown;
+mod tab_key;
+mod ui;
 
 use std::cell::Cell;
 use std::env;
@@ -56,8 +59,9 @@ impl View {
         let shown = Rc::new(Cell::new(Shown::OldPage));
         let proxy = event_loop.create_proxy();
         let webview = build_webview(&window, &proxy, current, &shown)?;
-        keys::attach(&webview, proxy.clone())?;
-        keys::attach_tab(&webview, Rc::clone(&shown), proxy.clone())?;
+        keys::attach(&webview, Rc::clone(&shown), proxy.clone())?;
+        tab_key::attach(&webview, Rc::clone(&shown), proxy.clone())?;
+        crash::watch(&webview, proxy.clone())?;
         let shutdown = Shutdown::watch(&window, proxy.clone());
         Ok(Self {
             webview,
@@ -86,29 +90,9 @@ impl View {
     }
 
     /// Navigates instead of reloading, so a new file does not inherit the scroll position.
-    pub fn load(&self, address: &str) -> wry::Result<()> {
+    fn navigate(&self, address: &str) -> wry::Result<()> {
         self.shown.set(Shown::OldPage);
         self.webview.load_url(&format!("{ORIGIN}{address}"))
-    }
-
-    /// The page stays as it is, but reading the file again does not lose text any more.
-    pub fn text_is_saved(&self) {
-        if self.shown.get() == Shown::Unsaved {
-            self.shown.set(Shown::Document);
-        }
-    }
-
-    /// The answer comes as `AppEvent::EditorText` with the same number.
-    pub fn read_editor(&self, address: &str, question: u64) -> wry::Result<()> {
-        let proxy = self.proxy.clone();
-        let script = editor::read_script(&format!("{ORIGIN}{address}"));
-        self.webview
-            .evaluate_script_with_callback(&script, move |result| {
-                send(
-                    &proxy,
-                    AppEvent::EditorText(question, editor::parse(&result)),
-                );
-            })
     }
 
     pub fn insert_tab(&self) {
@@ -116,10 +100,6 @@ impl View {
             // Without it the key does nothing, which the user can see.
             let _ = self.webview.evaluate_script(editor::INSERT_TAB);
         }
-    }
-
-    pub fn block_shutdown(&self, is_blocked: bool) {
-        self.shutdown.block(is_blocked);
     }
 }
 

@@ -14,8 +14,9 @@ use crate::content::{Content, Current};
 use crate::document::display_name;
 use crate::document::local_path::{Folder, Kind};
 use crate::session::{Action, Next, Session};
+use crate::view::View;
 use crate::view::editor::Reading;
-use crate::{dialog, shell, view};
+use crate::{dialog, shell};
 
 /// The window normally waits for its first page, but not longer than this.
 const LONGEST_WAIT: Duration = Duration::from_secs(1);
@@ -23,6 +24,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(1);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppEvent {
     PageLoaded,
+    /// The process that shows the page has ended.
+    PageCrashed,
     LoadAgain,
     /// A path relative to the current file, as written in the document.
     OpenNote(String),
@@ -40,7 +43,7 @@ pub fn run(path: Option<PathBuf>) -> Result<Infallible, Box<dyn Error>> {
     let event_loop = EventLoopBuilder::<AppEvent>::with_user_event().build();
     let title = window_title(path.as_deref(), false);
     let current = Current::new(path.map_or(Content::Nothing, Content::File));
-    let view = view::View::new(&event_loop, &title, &current)?;
+    let view = View::new(&event_loop, &title, &current)?;
     let mut session = Session::new(view, current);
 
     let show_at = Instant::now() + LONGEST_WAIT;
@@ -49,16 +52,16 @@ pub fn run(path: Option<PathBuf>) -> Result<Infallible, Box<dyn Error>> {
         let next = match event {
             Event::UserEvent(event) => handle(&mut session, event),
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
-                session.view().show();
-                session.wake()
+                session.ui().show();
+                session.wake(Instant::now())
             }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
-            } => session.request(Action::Close),
+            } => session.request(Action::Close, Instant::now()),
             _ => Next::Continue,
         };
-        let wake_at = if session.view().is_visible() {
+        let wake_at = if session.ui().is_visible() {
             session.wake_at()
         } else {
             Some(show_at)
@@ -71,24 +74,29 @@ pub fn run(path: Option<PathBuf>) -> Result<Infallible, Box<dyn Error>> {
     })
 }
 
-fn handle(session: &mut Session, event: AppEvent) -> Next {
+fn handle(session: &mut Session<View>, event: AppEvent) -> Next {
+    let now = Instant::now();
     match event {
-        AppEvent::PageLoaded => session.page_loaded(),
+        AppEvent::PageLoaded => {
+            session.ui().show();
+            session.page_loaded(now);
+        }
+        AppEvent::PageCrashed => session.page_crashed(),
         AppEvent::LoadAgain => session.load(),
         AppEvent::OpenNote(relative) => {
             if let Err(error) = open_note(session.path().as_deref(), &relative) {
-                dialog::show_link_error(session.view().window(), &error);
+                dialog::show_link_error(session.ui().window(), &error);
             }
         }
         AppEvent::OpenWeb(url) => {
             if let Err(error) = shell::open_web(&url) {
-                dialog::show_link_error(session.view().window(), &error);
+                dialog::show_link_error(session.ui().window(), &error);
             }
         }
-        AppEvent::ToggleEditor => return session.toggle(),
-        AppEvent::Request(action) => return session.request(action),
+        AppEvent::ToggleEditor => return session.toggle(now),
+        AppEvent::Request(action) => return session.request(action, now),
         AppEvent::EditorText(question, text) => return session.answered(question, text),
-        AppEvent::InsertTab => session.view().insert_tab(),
+        AppEvent::InsertTab => session.ui().insert_tab(),
     }
     Next::Continue
 }

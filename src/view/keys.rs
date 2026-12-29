@@ -5,14 +5,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use tao::event_loop::EventLoopProxy;
+use webview2_com::AcceleratorKeyPressedEventHandler;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
-    COREWEBVIEW2_MOVE_FOCUS_REASON, COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT,
     COREWEBVIEW2_PHYSICAL_KEY_STATUS, ICoreWebView2AcceleratorKeyPressedEventArgs,
 };
-use webview2_com::{AcceleratorKeyPressedEventHandler, MoveFocusRequestedEventHandler};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_E, VK_MENU, VK_O, VK_S, VK_SHIFT, VK_W,
+    GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_E, VK_F5, VK_MENU, VK_O, VK_R, VK_S, VK_SHIFT, VK_W,
 };
 use wry::{WebView, WebViewExtWindows};
 
@@ -20,10 +19,14 @@ use super::navigation::Shown;
 use crate::app::AppEvent;
 use crate::session::Action;
 
-pub fn attach(webview: &WebView, proxy: EventLoopProxy<AppEvent>) -> windows::core::Result<()> {
+pub fn attach(
+    webview: &WebView,
+    shown: Rc<Cell<Shown>>,
+    proxy: EventLoopProxy<AppEvent>,
+) -> windows::core::Result<()> {
     let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
         if let Some(args) = args {
-            handle(&args, &proxy)?;
+            handle(&args, shown.get(), &proxy)?;
         }
         Ok(())
     }));
@@ -36,39 +39,9 @@ pub fn attach(webview: &WebView, proxy: EventLoopProxy<AppEvent>) -> windows::co
     }
 }
 
-/// The text box is the last place that takes the focus, so Tab tries to leave the page.
-/// Nothing else in the window wants it, and in a text the key should write a tab.
-pub fn attach_tab(
-    webview: &WebView,
-    shown: Rc<Cell<Shown>>,
-    proxy: EventLoopProxy<AppEvent>,
-) -> windows::core::Result<()> {
-    let handler = MoveFocusRequestedEventHandler::create(Box::new(move |_, args| {
-        let Some(args) = args.filter(|_| shown.get() == Shown::Editor) else {
-            return Ok(());
-        };
-        let mut reason = COREWEBVIEW2_MOVE_FOCUS_REASON::default();
-        // SAFETY: `args` is valid during the callback and `reason` is a live local.
-        unsafe {
-            args.Reason(&mut reason)?;
-            args.SetHandled(true)?;
-        }
-        if reason == COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT {
-            let _ = proxy.send_event(AppEvent::InsertTab);
-        }
-        Ok(())
-    }));
-    let mut token = 0;
-    // SAFETY: as in `attach`.
-    unsafe {
-        webview
-            .controller()
-            .add_MoveFocusRequested(&handler, &mut token)
-    }
-}
-
 fn handle(
     args: &ICoreWebView2AcceleratorKeyPressedEventArgs,
+    shown: Shown,
     proxy: &EventLoopProxy<AppEvent>,
 ) -> windows::core::Result<()> {
     let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
@@ -80,10 +53,17 @@ fn handle(
         args.VirtualKey(&mut key)?;
         args.PhysicalKeyStatus(&mut status)?;
     }
-    if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || !only_ctrl_is_down() {
+    if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
         return Ok(());
     }
-    let Some(event) = shortcut(key) else {
+    let event = if reloads(key, is_down(VK_CONTROL)) && has_text(shown) {
+        Some(AppEvent::Request(Action::Reload))
+    } else if only_ctrl_is_down() {
+        shortcut(key)
+    } else {
+        None
+    };
+    let Some(event) = event else {
         return Ok(());
     };
     // SAFETY: as above.
@@ -94,6 +74,16 @@ fn handle(
         let _ = proxy.send_event(event);
     }
     Ok(())
+}
+
+/// Whether a reload must ask first. The navigation handler cannot always tell: at a heading, a
+/// reload has the same address as a click on the link to it.
+fn has_text(shown: Shown) -> bool {
+    matches!(shown, Shown::Editor | Shown::Unsaved)
+}
+
+fn reloads(key: u32, has_ctrl: bool) -> bool {
+    key == u32::from(VK_F5.0) || has_ctrl && key == u32::from(VK_R.0)
 }
 
 fn shortcut(key: u32) -> Option<AppEvent> {
@@ -132,5 +122,11 @@ mod tests {
         }
         assert_eq!(shortcut(u32::from(b'P')), None);
         assert_eq!(shortcut(u32::MAX), None);
+    }
+
+    #[test]
+    fn knows_the_keys_that_reload() {
+        assert!(reloads(u32::from(VK_F5.0), false) && reloads(u32::from(VK_F5.0), true));
+        assert!(reloads(u32::from(VK_R.0), true) && !reloads(u32::from(VK_R.0), false));
     }
 }
