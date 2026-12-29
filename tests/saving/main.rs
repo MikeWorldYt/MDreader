@@ -1,62 +1,17 @@
 //! Opening a file for editing and writing it back: nothing the user did not edit may change.
 
+mod folder;
+mod places;
+
 use std::fs::{self, OpenOptions};
-use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::os::windows::fs::OpenOptionsExt;
 
+use folder::{Folder, asked, open};
 use mdreader::document::{Draft, EditError, LoadError, Question, SaveError, load};
-
-const HIDDEN: u32 = 2;
-
-/// A folder of its own for each test, removed at the end.
-struct Folder(PathBuf);
-
-impl Folder {
-    fn new(name: &str) -> Self {
-        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("saving-{name}"));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).expect("folder is created");
-        Self(path)
-    }
-
-    fn file(&self, name: &str, content: &[u8]) -> PathBuf {
-        let path = self.0.join(name);
-        fs::write(&path, content).expect("file is written");
-        path
-    }
-
-    fn names(&self) -> Vec<String> {
-        let entries = fs::read_dir(&self.0).expect("folder is readable");
-        let mut names: Vec<_> = entries
-            .map(|entry| entry.expect("entry is readable").file_name())
-            .map(|name| name.to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        names
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-fn open(path: &Path) -> Draft {
-    Draft::open(path).expect("file can be edited")
-}
 
 fn replace_text(draft: &mut Draft, old: &str, new: &str) {
     let text = draft.text().replace(old, new);
     draft.set_text(text);
-}
-
-fn asked(result: Result<(), SaveError>) -> Option<Question> {
-    match result {
-        Err(SaveError::Ask(question)) => Some(question),
-        _ => None,
-    }
 }
 
 fn utf16(text: &str, to_bytes: fn(u16) -> [u8; 2]) -> Vec<u8> {
@@ -249,31 +204,16 @@ fn the_encoding_changes_only_after_asking() {
 }
 
 #[test]
-fn saving_keeps_attributes_streams_and_links() {
-    let folder = Folder::new("attributes");
+fn a_leading_mark_is_left_out_only_after_asking() {
+    let folder = Folder::new("mark");
     let path = folder.file("a.md", b"old");
-    let stream = folder.0.join("a.md:note");
-    fs::write(&stream, "kept").expect("the disk has streams");
-    let created = fs::metadata(&path).expect("file exists").creation_time();
-    let hide = Command::new("attrib").arg("+h").arg(&path).status();
-    assert!(hide.is_ok_and(|status| status.success()));
-
     let mut draft = open(&path);
-    draft.set_text("new".to_owned());
-    draft.save(&[]).expect("file is saved");
-    let after = fs::metadata(&path).expect("file exists");
-    assert_eq!(fs::read(&path).expect("file is readable"), b"new");
-    assert_eq!(after.creation_time(), created);
-    assert_eq!(after.file_attributes() & HIDDEN, HIDDEN);
-    assert_eq!(fs::read(&stream).expect("stream exists"), b"kept");
-
-    // Creating links needs a right that not every user has.
-    let link = folder.0.join("link.md");
-    if std::os::windows::fs::symlink_file(&path, &link).is_ok() {
-        let mut draft = open(&link);
-        draft.set_text("through the link".to_owned());
-        draft.save(&[]).expect("file is saved");
-        assert!(fs::symlink_metadata(&link).is_ok_and(|link| link.is_symlink()));
-        assert_eq!(fs::read(&path).expect("readable"), b"through the link");
-    }
+    draft.set_text("\u{feff}\u{feff}new\u{feff}".to_owned());
+    assert_eq!(asked(draft.save(&[])), Some(Question::WithoutMark));
+    draft.save(&[Question::WithoutMark]).expect("file is saved");
+    assert_eq!(
+        fs::read(&path).expect("file is readable"),
+        "new\u{feff}".as_bytes()
+    );
+    assert!(!draft.is_dirty());
 }

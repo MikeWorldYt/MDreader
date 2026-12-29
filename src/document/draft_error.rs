@@ -1,5 +1,6 @@
 //! Why a file cannot be edited or saved, and what to ask before saving it.
 
+use std::path::{Path, PathBuf};
 use std::{fmt, io};
 
 use super::LoadError;
@@ -41,6 +42,7 @@ pub enum Question {
     /// All of them would become this kind.
     MixedEndings(LineEnding),
     ToUtf8,
+    WithoutMark,
 }
 
 impl fmt::Display for Question {
@@ -60,6 +62,10 @@ impl fmt::Display for Question {
                 "The text has characters that the encoding of this file cannot hold. \
                  Saving changes the encoding to UTF-8.",
             ),
+            Self::WithoutMark => f.write_str(
+                "The text starts with an invisible character (a byte order mark), which this \
+                 file cannot keep. Saving leaves it out.",
+            ),
         }
     }
 }
@@ -69,6 +75,8 @@ pub enum SaveError {
     Ask(Question),
     /// The file could not be compared with the one that was opened.
     Unreadable(LoadError),
+    /// The path is a link that now leads to this file.
+    Moved(PathBuf),
     NotText,
     Write(Failure),
 }
@@ -78,7 +86,14 @@ impl fmt::Display for SaveError {
         match self {
             Self::Ask(question) => question.fmt(f),
             Self::Unreadable(error) => error.fmt(f),
-            Self::NotText => f.write_str("The text has characters that no text file can hold."),
+            Self::Moved(now) => write!(
+                f,
+                "Its path now leads to another file, which was not changed:\n{}",
+                shown(now)
+            ),
+            Self::NotText => {
+                f.write_str("The text has a NUL character, which a text file cannot hold.")
+            }
             Self::Write(Failure { error, kept }) => {
                 match error.kind() {
                     io::ErrorKind::StorageFull => f.write_str("The disk is full.")?,
@@ -96,7 +111,7 @@ impl fmt::Display for SaveError {
                     },
                 }
                 match kept {
-                    Some(kept) => write!(f, "\n\nYour text is in {}", kept.display()),
+                    Some(kept) => write!(f, "\n\nYour text is in {}", shown(kept)),
                     None => Ok(()),
                 }
             }
@@ -104,4 +119,20 @@ impl fmt::Display for SaveError {
     }
 }
 
+impl SaveError {
+    /// Whether another place could take the text.
+    pub fn is_about_the_place(&self) -> bool {
+        !matches!(self, Self::Ask(_) | Self::NotText)
+    }
+}
+
 impl std::error::Error for SaveError {}
+
+/// Real paths come with a prefix that says nothing to the user.
+fn shown(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}");
+    }
+    path.strip_prefix(r"\\?\").unwrap_or(&path).to_owned()
+}

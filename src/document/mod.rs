@@ -7,6 +7,7 @@ mod encoding;
 mod line_ending;
 mod load;
 pub mod local_path;
+mod permissions;
 mod replace;
 
 use std::fmt;
