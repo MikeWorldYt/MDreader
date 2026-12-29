@@ -5,7 +5,7 @@ use std::io;
 use std::process::ExitCode;
 
 use mdreader::cli::{self, Command};
-use mdreader::{app, association, dialog};
+use mdreader::{app, association, dialog, drawing};
 
 fn main() -> ExitCode {
     match cli::parse(std::env::args_os().skip(1)) {
@@ -13,6 +13,10 @@ fn main() -> ExitCode {
             let Err(error) = app::run(path);
             dialog::show_startup_error(error.as_ref());
             ExitCode::FAILURE
+        }
+        Command::Draw => {
+            drawing::run();
+            ExitCode::SUCCESS
         }
         Command::Register => finish(association::register_for_user(), dialog::REGISTERED),
         Command::Unregister => finish(association::unregister_for_user(), dialog::UNREGISTERED),

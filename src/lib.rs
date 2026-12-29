@@ -5,6 +5,7 @@ pub mod association;
 pub mod cli;
 pub mod dialog;
 pub mod document;
+pub mod drawing;
 mod local_url;
 pub mod render;
 mod shell;
