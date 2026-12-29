@@ -41,9 +41,13 @@ fn has_open_label(source: &str, kind: DiagramKind) -> bool {
 fn has_pairs<'a>(parts: impl Iterator<Item = &'a &'a str>) -> bool {
     let mut depth = 0_i32;
     let mut has_flag = false;
+    let mut is_arrow_label = false;
     for c in parts.flat_map(|part| part.chars()) {
         match c {
             '[' | '(' | '{' => depth += 1,
+            '|' if depth == 0 => is_arrow_label = !is_arrow_label,
+            // The library ends the line here, in the middle of the label.
+            ';' if is_arrow_label => return false,
             // `A>text]` is a shape of its own.
             '>' if depth == 0 => has_flag = true,
             ']' if depth == 0 && has_flag => has_flag = false,
@@ -120,12 +124,14 @@ mod tests {
             "A[\"First\nsecond\"] --> B",
             "A[\"C:\\\"] --> B[\"x\"]",
             "A) --> B",
+            "A -->|a; b| B",
         ] {
             assert!(has_open_label(source, DiagramKind::Flowchart), "{source}");
         }
         for source in [
             "A[\"a [b\"] --> B>flag] --> C[(x)]",
             "A --> B>flag]",
+            "A -->|a| B; B -->|\"c; d\"| C[e; f]",
             "A --> B %% 5\" [",
         ] {
             assert!(!has_open_label(source, DiagramKind::Flowchart), "{source}");

@@ -181,6 +181,30 @@ fn quotes_and_escapes_in_labels_are_drawn() {
 }
 
 #[test]
+fn chains_of_labelled_arrows_are_drawn() {
+    for (line, texts, arrows) in [
+        ("A -->|Yes| B --> C", vec!["Yes", "A", "B", "C"], 2),
+        (
+            "A[\"a --> b\"] -- no --> B{Can't?} -->|\"it's\"| C([End]) ==> D",
+            vec!["no", "Can't?", "End", "D"],
+            3,
+        ),
+        ("A & B -->|x| C --> D; D --> E", vec!["x", "B", "E"], 4),
+    ] {
+        let page = render_text(&format!("```mermaid\nflowchart LR\n{line}\n```\n"));
+        let svg = page.diagrams.first().unwrap_or_else(|| panic!("{line}"));
+        for text in texts {
+            assert!(svg.contains(&format!(">{text}<")), "{text}\n{svg}");
+        }
+        assert_eq!(
+            svg.matches("class=\"edgePath\"").count(),
+            arrows,
+            "{line}\n{svg}"
+        );
+    }
+}
+
+#[test]
 fn text_with_dollar_signs_keeps_every_character() {
     for text in [
         "Revenue ($) and cost ($)",

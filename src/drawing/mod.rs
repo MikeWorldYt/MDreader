@@ -1,6 +1,7 @@
 //! Draws formulas and diagrams in child processes of this program. A small hostile source can
 //! overflow the stack, ask for gigabytes or run for minutes, and only a process can be stopped.
 
+mod chains;
 mod diagram;
 mod formula;
 mod lost_text;

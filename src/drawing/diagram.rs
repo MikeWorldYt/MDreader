@@ -3,7 +3,7 @@
 use mermaid_rs_renderer::layout::DiagramData;
 use mermaid_rs_renderer::{LayoutConfig, Theme, compute_layout, parse_mermaid_strict, render_svg};
 
-use super::{lost_text, stand_ins, syntax};
+use super::{chains, lost_text, stand_ins, syntax};
 
 /// The library's own are nearly white or gray. These keep dark text readable.
 const PIE_COLORS: [&str; 12] = [
@@ -15,7 +15,7 @@ const PIE_COLORS: [&str; 12] = [
 /// in `%%{init}%%` are ignored, so that every diagram suits both themes of the page.
 pub fn svg(source: &str) -> Option<String> {
     let source = stand_ins::hide(source)?;
-    let mut graph = parse_mermaid_strict(&source).ok()?.graph;
+    let mut graph = parse_mermaid_strict(&chains::split(&source)).ok()?.graph;
     if !syntax::is_supported(&source, &graph) {
         return None;
     }
