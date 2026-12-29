@@ -1,0 +1,4 @@
+# Keeps a DLL planted next to the .exe, for example in Downloads, from being loaded.
+# The C runtime is linked in, and 0x800 limits imported DLLs to System32.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]

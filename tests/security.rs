@@ -232,9 +232,11 @@ fn note_links_carry_the_decoded_path() {
 }
 
 #[test]
-fn links_of_the_document_before_open_no_note() {
+fn links_of_the_document_before_are_denied() {
     for (url, expected) in [
         ("http://mdreader.localhost/", Decision::Allow),
+        ("http://mdreader.localhost/#heading", Decision::Deny),
+        ("http://mdreader.localhost/#", Decision::Deny),
         ("http://mdreader.localhost/note?p=a.md", Decision::Deny),
         ("http://mdreader.localhost/open", Decision::Deny),
     ] {

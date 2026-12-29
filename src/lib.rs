@@ -1,6 +1,7 @@
 //! Module list. A library target exists so `tests/` can reach the modules.
 
 pub mod app;
+pub mod association;
 pub mod cli;
 pub mod dialog;
 pub mod document;

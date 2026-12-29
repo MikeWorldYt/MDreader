@@ -47,6 +47,8 @@ pub fn decide(url: &str, shown: Shown) -> Decision {
         return Decision::Deny;
     }
     match (shown, url.path(), url.query()) {
+        // An anchor of the old page: allowing it could stop the new page from loading.
+        (Shown::OldDocument, "/", None) if url.fragment().is_some() => Decision::Deny,
         (_, "/", None) => Decision::Allow,
         (Shown::Screen, "/open", None) => Decision::OpenFile,
         (Shown::Document, local_url::NOTE, query) => {

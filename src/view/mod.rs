@@ -14,7 +14,8 @@ use std::sync::Arc;
 
 use tao::dpi::LogicalSize;
 use tao::event_loop::{EventLoop, EventLoopProxy};
-use tao::window::{Theme, Window, WindowBuilder};
+use tao::platform::windows::{IconExtWindows, WindowExtWindows};
+use tao::window::{Icon, Theme, Window, WindowBuilder};
 use wry::{NewWindowResponse, PageLoadEvent, RGBA, WebContext, WebView, WebViewBuilder};
 
 use crate::app::{AppEvent, CurrentFile};
@@ -22,6 +23,8 @@ use navigation::{Decision, Shown};
 use server::Server;
 
 const PAGE_URL: &str = "http://mdreader.localhost/";
+/// The number `winresource` gives to the icon in the .exe.
+const ICON_ID: u16 = 1;
 
 pub struct View {
     // Declared before the window: fields drop in order, and the webview lives inside it.
@@ -42,6 +45,7 @@ impl View {
             .with_inner_size(LogicalSize::new(900.0, 800.0))
             .with_visible(false)
             .build(event_loop)?;
+        set_icons(&window);
         let shown = Rc::new(Cell::new(Shown::Document));
         let proxy = event_loop.create_proxy();
         let webview = build_webview(&window, &proxy, current, &shown)?;
@@ -136,6 +140,16 @@ fn build_webview(
         .with_url(PAGE_URL)
         .build(window)?;
     Ok(webview)
+}
+
+/// Windows would otherwise show a generic icon in the title bar and the taskbar.
+fn set_icons(window: &Window) {
+    let icon = |size: f64| {
+        let size = LogicalSize::new(size, size).to_physical(window.scale_factor());
+        Icon::from_resource(ICON_ID, Some(size)).ok()
+    };
+    window.set_window_icon(icon(16.0));
+    window.set_taskbar_icon(icon(32.0));
 }
 
 /// Seen only until the first page is ready. Must match `--background` in the stylesheet.
