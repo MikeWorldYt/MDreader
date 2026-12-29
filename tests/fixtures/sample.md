@@ -83,6 +83,125 @@ A cloud folder is *synchronised*, not backed up: a deleted file disappears every
 
 </details>
 
+## Growth
+
+The free space needed after $n$ months is $s_n = s_0 (1 + r)^n$, where $r$ is the monthly growth.
+A disk of $80 to $120 lasts for
+
+$$
+n = \frac{\ln(c / s_0)}{\ln(1 + r)}, \qquad c = \text{capacity}
+$$
+
+```math
+\begin{pmatrix} s_1 \\ s_2 \end{pmatrix} =
+\begin{pmatrix} 1 + r & 0 \\ 0 & 1 + r \end{pmatrix}
+\begin{pmatrix} s_0 \\ s_1 \end{pmatrix},
+\qquad
+f(x) = \begin{cases} x^2 & x \ge 0 \\ -x & x < 0 \end{cases}
+```
+
+A formula that is not supported stays as code: $\unknowncommand{x}$.
+
+## Diagrams
+
+### Flowchart
+
+```mermaid
+flowchart TD
+    A[Start] --> B{Disk connected?}
+    B -->|Yes| C[Copy new files]
+    B -->|No| D[Connect the disk]
+    D --> B
+    C --> E[(Backup)]
+    C --> F[Write the log]
+```
+
+### Sequence
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant R as robocopy
+    participant D as Disk
+    U->>R: Start the copy
+    loop Each file
+        R->>D: Write
+        D-->>R: Done
+    end
+    R-->>U: Exit code
+```
+
+### Class
+
+```mermaid
+classDiagram
+    class Copy {
+        +String source
+        +String target
+        +run() int
+    }
+    class Mirror {
+        +bool purge
+    }
+    Copy <|-- Mirror
+    Copy --> Log : writes
+```
+
+### State
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Copying : start
+    Copying --> Idle : done
+    Copying --> Failed : error
+    Failed --> Copying : retry
+    Failed --> [*]
+```
+
+### Entities
+
+```mermaid
+erDiagram
+    PROJECT ||--o{ COPY : has
+    COPY ||--|{ FILE : contains
+    PROJECT {
+        string name
+        string path
+    }
+```
+
+### Plan
+
+```mermaid
+gantt
+    title Backup plan
+    dateFormat YYYY-MM-DD
+    section Setup
+    Buy a disk      :done, a1, 2026-01-05, 3d
+    First copy      :active, a2, after a1, 2d
+    section Routine
+    Weekly copies   :a3, after a2, 14d
+    Restore test    :crit, after a3, 1d
+```
+
+### Space
+
+```mermaid
+pie title Space by type
+    "Images" : 45
+    "Video" : 30
+    "Documents" : 15
+    "Other" : 10
+```
+
+A diagram that is not supported stays as code:
+
+```mermaid
+notADiagram
+    A --> B
+```
+
 ---
 
 Written in Málaga, reviewed in Kraków. 日本語 and emoji 🚀 also work.

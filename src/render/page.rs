@@ -14,6 +14,8 @@ pub struct Page {
     pub html: String,
     /// Shown instead of a document, with a button that opens the file picker.
     pub is_screen: bool,
+    /// SVG images; the page refers to them by position.
+    pub diagrams: Vec<String>,
 }
 
 /// `content` must already be sanitised.
@@ -29,6 +31,7 @@ pub fn document(document: &Document, content: &str) -> Page {
             &format!("<main>\n{notices}{content}</main>"),
         ),
         is_screen: false,
+        diagrams: Vec::new(),
     }
 }
 
@@ -64,6 +67,7 @@ pub fn empty_file(document: &Document) -> Page {
             "<main class=\"screen\">\n<h1>This file is empty.</h1>\n</main>",
         ),
         is_screen: false,
+        diagrams: Vec::new(),
     }
 }
 
@@ -93,6 +97,7 @@ fn screen(title: &str, message: &str) -> Page {
     Page {
         html: shell(title, &body),
         is_screen: true,
+        diagrams: Vec::new(),
     }
 }
 

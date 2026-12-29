@@ -12,10 +12,11 @@ use wry::http::{Response, Uri};
 
 use super::protocol;
 use crate::app::CurrentFile;
+use crate::drawing::IsWanted;
 
 type Answer = Response<Cow<'static, [u8]>>;
 /// Gets the address, the current file, and whether the page is still wanted.
-type Handler = dyn Fn(&Uri, Option<&Path>, &dyn Fn() -> bool) -> Answer + Send + Sync;
+type Handler = dyn Fn(&Uri, Option<&Path>, IsWanted) -> Answer + Send + Sync;
 
 struct Job {
     uri: Uri,
@@ -35,7 +36,7 @@ impl Server {
 
     fn with_handler(
         current: CurrentFile,
-        handler: impl Fn(&Uri, Option<&Path>, &dyn Fn() -> bool) -> Answer + Send + Sync + 'static,
+        handler: impl Fn(&Uri, Option<&Path>, IsWanted) -> Answer + Send + Sync + 'static,
     ) -> Self {
         Self {
             current,
@@ -73,7 +74,7 @@ impl Server {
     }
 }
 
-/// The thread that answers for one page: first the page itself, then its images.
+/// The thread that answers for one page: first the page itself, then its images and diagrams.
 struct Page {
     jobs: mpsc::Sender<Job>,
     is_wanted: Arc<AtomicBool>,
@@ -90,14 +91,19 @@ impl Page {
             .name("page".to_owned())
             .spawn(move || {
                 let is_wanted = || wanted.load(Ordering::Relaxed);
+                let mut diagrams = protocol::Diagrams::default();
                 for job in received {
                     let answer = if is_wanted() {
-                        handler(&job.uri, file.as_deref(), &is_wanted)
+                        protocol::diagram(&job.uri, &diagrams)
+                            .unwrap_or_else(|| handler(&job.uri, file.as_deref(), &is_wanted))
                     } else {
                         protocol::not_found()
                     };
                     if answer.extensions().get::<protocol::Screen>().is_some() {
                         screen.store(true, Ordering::Relaxed);
+                    }
+                    if let Some(drawn) = answer.extensions().get::<protocol::Diagrams>() {
+                        diagrams = drawn.clone();
                     }
                     (job.reply)(answer);
                 }

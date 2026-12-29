@@ -3,6 +3,7 @@
 A small, read-only viewer for `.md` and `.mdx` files on Windows 10. One file, one window, like Notepad: no tabs, no recent files, no restored sessions.
 
 - CommonMark, tables, task lists, footnotes, GitHub alerts, front matter and local images.
+- LaTeX formulas (`$...$`, `$$...$$`, `math` blocks) and Mermaid diagrams, drawn without JavaScript. What is not supported is shown as code.
 - MDX components are shown as code and never run.
 - Documents are untrusted: no scripts, and nothing is loaded from the network.
 

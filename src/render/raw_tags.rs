@@ -18,13 +18,18 @@ pub fn show<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> {
             Event::Html(text) | Event::Text(text) if html_block.is_some() => {
                 html_block.get_or_insert_default().push_str(&text);
             }
-            Event::InlineHtml(tag) if tokens(&tag).any(|token| hides_what_follows(&token)) => {
-                output.push(Event::Text(tag));
-            }
+            Event::InlineHtml(tag) if is_open(&tag) => output.push(Event::Text(tag)),
             event => output.push(event),
         }
     }
     output
+}
+
+/// Whether HTML reads more than `tag` as part of it. Markdown and HTML disagree on where some
+/// tags end: `<? > <b title=" ?>` is one tag for Markdown, but leaves a value open in HTML.
+fn is_open(tag: &str) -> bool {
+    let mut tokens = tokens(tag);
+    tokens.by_ref().any(|token| hides_what_follows(&token)) || !tokens.rest().is_empty()
 }
 
 fn hides_what_follows(token: &Token) -> bool {

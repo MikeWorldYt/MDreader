@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::path::Path;
+use std::sync::Arc;
 
 use wry::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderValue, X_CONTENT_TYPE_OPTIONS,
@@ -11,6 +12,7 @@ use wry::http::{Response, StatusCode, Uri};
 
 use crate::document::local_path::{Folder, Kind, MAX_IMAGE_SIZE, image_type};
 use crate::document::read;
+use crate::drawing::IsWanted;
 use crate::{local_url, render};
 
 pub const SCHEME: &str = "mdreader";
@@ -24,6 +26,10 @@ const POLICY: &str = "default-src 'none'; img-src 'self'; style-src 'self'; \
 #[derive(Clone, Copy)]
 pub struct Screen;
 
+/// Goes with a response that is a page: the diagrams the page is going to ask for.
+#[derive(Clone, Default)]
+pub struct Diagrams(Arc<[String]>);
+
 /// Images such as `/?1`, `/?2` do not count, or each would render the document again.
 pub fn is_page(uri: &Uri) -> bool {
     uri.host() == Some(HOST) && uri.path() == "/" && uri.query().is_none()
@@ -34,7 +40,7 @@ pub fn is_page(uri: &Uri) -> bool {
 pub fn respond(
     uri: &Uri,
     current: Option<&Path>,
-    is_wanted: &dyn Fn() -> bool,
+    is_wanted: IsWanted,
 ) -> Response<Cow<'static, [u8]>> {
     if uri.host() != Some(HOST) {
         return not_found();
@@ -48,6 +54,8 @@ pub fn respond(
                 if page.is_screen {
                     response.extensions_mut().insert(Screen);
                 }
+                let diagrams = Diagrams(page.diagrams.into());
+                response.extensions_mut().insert(diagrams);
                 response
             }
             None => not_found(),
@@ -58,6 +66,18 @@ pub fn respond(
             .unwrap_or_else(not_found),
         _ => not_found(),
     }
+}
+
+/// `None` when the address is not one of a diagram.
+pub fn diagram(uri: &Uri, diagrams: &Diagrams) -> Option<Response<Cow<'static, [u8]>>> {
+    if uri.host() != Some(HOST) || uri.path() != local_url::DIAGRAM {
+        return None;
+    }
+    let svg = local_url::read_diagram(uri.query()).and_then(|index| diagrams.0.get(index));
+    Some(svg.map_or_else(not_found, |svg| {
+        let body = svg.clone().into_bytes();
+        response(StatusCode::OK, "image/svg+xml", body.into())
+    }))
 }
 
 /// Checks the path again, because the request may not come from a link that `render` wrote.

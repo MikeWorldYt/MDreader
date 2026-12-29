@@ -15,7 +15,7 @@ fn render_fixture(name: &str) -> String {
 }
 
 fn render_text(text: &str) -> String {
-    render::document_page(Document::new("test.md", text)).html
+    render::document_page(Document::new("test.md", text), &|| true).html
 }
 
 fn assert_contains(page: &str, parts: &[&str]) {

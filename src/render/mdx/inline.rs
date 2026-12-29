@@ -49,7 +49,12 @@ pub fn wrap<'a>(text: &str, events: impl Iterator<Item = (Event<'a>, Range<usize
             }
             Event::Code(_) => {
                 run.extend(&range);
+                run.opaque.push(range.clone());
                 run.code.push(range);
+            }
+            Event::InlineMath(_) | Event::DisplayMath(_) => {
+                run.extend(&range);
+                run.opaque.push(range);
             }
             Event::Start(Tag::Emphasis | Tag::Strong | Tag::Strikethrough)
             | Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough)
@@ -78,6 +83,8 @@ struct Run {
     /// Where a tag or expression may start.
     text: Vec<Range<usize>>,
     code: Vec<Range<usize>>,
+    /// Code spans and formulas, where a bracket is only text.
+    opaque: Vec<Range<usize>>,
 }
 
 impl Run {
@@ -126,7 +133,7 @@ impl Run {
     /// Tags and expressions, each joined with the code spans that touch it, because two
     /// spans in a row would share their backticks.
     fn find(self, source: &str, range: Range<usize>) -> Vec<Range<usize>> {
-        let jsx = Jsx::scan(source, range, &self.code);
+        let jsx = Jsx::scan(source, range, &self.opaque);
         let mut text = self.text.into_iter().peekable();
         let mut code = self.code.into_iter().peekable();
         let mut found: Vec<Range<usize>> = Vec::new();

@@ -249,6 +249,80 @@ sup {
   text-decoration: none;
 }
 
+math {
+  font-family: "Cambria Math", math;
+}
+
+/* A long formula scrolls on its own, or with its paragraph when it is part of one. */
+math[display="block"],
+:is(p, h1, h2, h3, h4, h5, h6):has(math),
+:is(ul, ol):has(> li > math) {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* Room for tall signs. */
+math[display="block"] {
+  max-width: 100%;
+  padding: 4px 0;
+}
+
+mo.small {
+  font-size: 70%;
+}
+
+mrow.mop-negated {
+  background: linear-gradient(to top left, transparent calc(50% - 0.8px), currentColor 50%, transparent calc(50% + 0.8px));
+}
+
+/* The MathML has no attributes for columns and lines. The class names come from the library. */
+mtable {
+  border-collapse: collapse;
+}
+
+mtd {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.menv-arraylike > mtr > mtd {
+  padding-right: 0.4em;
+  padding-left: 0.4em;
+}
+
+.menv-alignlike > mtr > mtd:nth-child(odd),
+.menv-cells-right > mtr > mtd,
+.menv-multline > mtr > mtd:last-child,
+mtd.cell-right {
+  text-align: -webkit-right;
+}
+
+.menv-alignlike > mtr > mtd:nth-child(even),
+.menv-cells-left > mtr > mtd,
+.menv-multline > mtr > mtd:first-child,
+mtd.cell-left {
+  text-align: -webkit-left;
+}
+
+.menv-multline > mtr > mtd { width: 100%; }
+.menv-align > mtr > mtd:nth-child(2n + 3) { padding-left: 1em; }
+.menv-cases > mtr > mtd:first-child { padding-right: 1em; }
+.menv-left-solid { border-left: 1px solid; }
+.menv-right-solid { border-right: 1px solid; }
+.menv-left-dashed { border-left: 1px dashed; }
+.menv-right-dashed { border-right: 1px dashed; }
+.menv-hline { border-top: 1px solid; }
+.menv-hdashline { border-top: 1px dashed; }
+
+.menv-border-only:empty {
+  width: 0.1em;
+  padding: 0;
+}
+
+mtr:last-child > mtd:empty:only-child {
+  display: none;
+}
+
 hr {
   margin: 24px 0;
   border: 0;
@@ -257,6 +331,23 @@ hr {
 
 img {
   max-width: 100%;
+}
+
+.diagram {
+  height: auto;
+}
+
+/* Diagrams and colored formulas are made for a white page. This turns white into the dark
+   background and black into light gray, and keeps each hue. */
+@media screen and (prefers-color-scheme: dark) {
+  .diagram, math [style*="color"]:not([style*="color"] *) {
+    filter: invert(0.8824) hue-rotate(180deg);
+  }
+
+  /* The filter also turns the text in a colored box around, so it starts as on a white page. */
+  math [style*="background-color"]:not([style*="color"] *) {
+    color: #1f2328;
+  }
 }
 
 /* The sanitiser removes the address of an image that may not or cannot be shown. */
@@ -346,7 +437,7 @@ a[href] img:not([src]) {
     break-after: avoid;
   }
 
-  tr {
+  tr, .diagram {
     break-inside: avoid;
   }
 

@@ -104,22 +104,42 @@ impl Balanced {
             _ if TABLE_SECTIONS.contains(&name) => self.close(TABLE_SECTIONS, ends_table),
             _ => {}
         }
+        if TABLE_PARTS.contains(&name) || name == "col" {
+            self.leave_misplaced(name);
+        }
+    }
+
+    /// Closes what is open between the parts of a table, where nothing else belongs. The HTML
+    /// parser would copy it, with all its attributes, before the text of each following row.
+    fn leave_misplaced(&mut self, name: &str) {
+        let is_part = |open: &String| TABLE_PARTS.contains(&open.as_str());
+        let Some(part) = self.open.iter().rposition(is_part) else {
+            return;
+        };
+        let is_cell = matches!(self.open[part].as_str(), "caption" | "td" | "th");
+        if name != "table" || !is_cell {
+            self.close_from(part + 1);
+        }
     }
 
     /// Closes the innermost of `names` and all inside it, unless a barrier is met first.
     fn close(&mut self, names: &[&str], is_barrier: impl Fn(&str) -> bool) {
         for (index, open) in self.open.iter().enumerate().rev() {
             if names.contains(&open.as_str()) {
-                for name in self.open.drain(index..).rev() {
-                    self.html.push_str("</");
-                    self.html.push_str(&name);
-                    self.html.push('>');
-                }
+                self.close_from(index);
                 return;
             }
             if is_barrier(open) {
                 return;
             }
+        }
+    }
+
+    fn close_from(&mut self, index: usize) {
+        for name in self.open.drain(index..).rev() {
+            self.html.push_str("</");
+            self.html.push_str(&name);
+            self.html.push('>');
         }
     }
 }

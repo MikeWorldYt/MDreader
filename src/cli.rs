@@ -9,7 +9,11 @@ pub enum Command {
     Show(Option<PathBuf>),
     Register,
     Unregister,
+    Draw,
 }
+
+/// For the processes in `drawing`, which this program starts itself.
+pub const DRAW: &str = "--draw";
 
 /// A file with the name of an option can still be opened as `.\--register`.
 pub fn parse(mut args: impl Iterator<Item = OsString>) -> Command {
@@ -21,6 +25,9 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Command {
     }
     if given == "--unregister" {
         return Command::Unregister;
+    }
+    if given == DRAW {
+        return Command::Draw;
     }
     let given = PathBuf::from(given);
     // A path that cannot be made absolute still reaches the error screen.
@@ -54,6 +61,7 @@ mod tests {
     fn options_count_only_as_the_first_argument() {
         assert_eq!(command(&["--register"]), Command::Register);
         assert_eq!(command(&["--unregister"]), Command::Unregister);
+        assert_eq!(command(&["--draw"]), Command::Draw);
         assert!(matches!(
             command(&["a.md", "--register"]),
             Command::Show(Some(_))
