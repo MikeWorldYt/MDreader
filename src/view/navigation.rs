@@ -14,26 +14,35 @@ pub enum Shown {
     /// The empty or the error screen, the only pages that may open the file picker.
     Screen,
     Document,
-    /// The document before the current file, whose links would lead to the wrong notes.
-    OldDocument,
+    /// A document with text that is not saved.
+    Unsaved,
+    Editor,
+    /// The page before the one that is loading. Its links would lead to the wrong notes, and
+    /// following an anchor could stop the new page.
+    OldPage,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Decision {
     Allow,
     OpenFile,
+    /// Reading the file again would lose text.
+    Reload,
+    ToggleEditor,
     /// The relative path in the link. It is not validated yet.
     OpenNote(String),
     OpenWeb(Url),
     Deny,
 }
 
+/// Loads started by the program itself are not decided here.
 pub fn decide(url: &str, shown: Shown) -> Decision {
     let Ok(url) = Url::parse(url) else {
         return Decision::Deny;
     };
     if url.host_str() != Some(HOST) {
-        return if WEB_SCHEMES.contains(&url.scheme()) {
+        // The editor has no such links, so this would be something dropped on it.
+        return if WEB_SCHEMES.contains(&url.scheme()) && shown != Shown::Editor {
             Decision::OpenWeb(url)
         } else {
             Decision::Deny
@@ -46,12 +55,17 @@ pub fn decide(url: &str, shown: Shown) -> Decision {
     if !trusted {
         return Decision::Deny;
     }
+    use Shown::{Document, Editor, OldPage, Screen, Unsaved};
     match (shown, url.path(), url.query()) {
-        // An anchor of the old page: allowing it could stop the new page from loading.
-        (Shown::OldDocument, "/", None) if url.fragment().is_some() => Decision::Deny,
+        (OldPage, ..) => Decision::Deny,
+        (Editor, local_url::VIEW, None) => Decision::ToggleEditor,
+        (Editor, local_url::EDITOR, Some(_)) => Decision::Reload,
+        (Editor, ..) => Decision::Deny,
+        (Unsaved, "/", None) if url.fragment().is_none() => Decision::Reload,
         (_, "/", None) => Decision::Allow,
-        (Shown::Screen, "/open", None) => Decision::OpenFile,
-        (Shown::Document, local_url::NOTE, query) => {
+        (Screen, "/open", None) => Decision::OpenFile,
+        (Document | Unsaved, local_url::EDITOR, None) => Decision::ToggleEditor,
+        (Document | Unsaved, local_url::NOTE, query) => {
             local_url::read(query).map_or(Decision::Deny, Decision::OpenNote)
         }
         _ => Decision::Deny,

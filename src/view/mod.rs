@@ -1,9 +1,14 @@
 //! Builds the native window and the locked-down webview inside it.
 
+mod crash;
+pub mod editor;
 mod keys;
 pub mod navigation;
 pub mod protocol;
 mod server;
+mod shutdown;
+mod tab_key;
+mod ui;
 
 use std::cell::Cell;
 use std::env;
@@ -18,11 +23,14 @@ use tao::platform::windows::{IconExtWindows, WindowExtWindows};
 use tao::window::{Icon, Theme, Window, WindowBuilder};
 use wry::{NewWindowResponse, PageLoadEvent, RGBA, WebContext, WebView, WebViewBuilder};
 
-use crate::app::{AppEvent, CurrentFile};
+use crate::app::AppEvent;
+use crate::content::Current;
+use crate::session::Action;
 use navigation::{Decision, Shown};
 use server::Server;
+use shutdown::Shutdown;
 
-const PAGE_URL: &str = "http://mdreader.localhost/";
+const ORIGIN: &str = "http://mdreader.localhost";
 /// The number `winresource` gives to the icon in the .exe.
 const ICON_ID: u16 = 1;
 
@@ -31,13 +39,15 @@ pub struct View {
     webview: WebView,
     window: Window,
     shown: Rc<Cell<Shown>>,
+    shutdown: Shutdown,
+    proxy: EventLoopProxy<AppEvent>,
 }
 
 impl View {
     pub fn new(
         event_loop: &EventLoop<AppEvent>,
         title: &str,
-        current: &CurrentFile,
+        current: &Current,
     ) -> Result<Self, Box<dyn Error>> {
         // Hidden until the first page is ready, to avoid a white flash in dark mode.
         let window = WindowBuilder::new()
@@ -46,14 +56,19 @@ impl View {
             .with_visible(false)
             .build(event_loop)?;
         set_icons(&window);
-        let shown = Rc::new(Cell::new(Shown::Document));
+        let shown = Rc::new(Cell::new(Shown::OldPage));
         let proxy = event_loop.create_proxy();
         let webview = build_webview(&window, &proxy, current, &shown)?;
-        keys::attach(&webview, proxy)?;
+        keys::attach(&webview, Rc::clone(&shown), proxy.clone())?;
+        tab_key::attach(&webview, Rc::clone(&shown), proxy.clone())?;
+        crash::watch(&webview, proxy.clone())?;
+        let shutdown = Shutdown::watch(&window, proxy.clone());
         Ok(Self {
             webview,
             window,
             shown,
+            shutdown,
+            proxy,
         })
     }
 
@@ -75,17 +90,23 @@ impl View {
     }
 
     /// Navigates instead of reloading, so a new file does not inherit the scroll position.
-    pub fn load(&self, title: &str) -> wry::Result<()> {
-        self.window.set_title(title);
-        self.shown.set(Shown::OldDocument);
-        self.webview.load_url(PAGE_URL)
+    fn navigate(&self, address: &str) -> wry::Result<()> {
+        self.shown.set(Shown::OldPage);
+        self.webview.load_url(&format!("{ORIGIN}{address}"))
+    }
+
+    pub fn insert_tab(&self) {
+        if self.shown.get() == Shown::Editor {
+            // Without it the key does nothing, which the user can see.
+            let _ = self.webview.evaluate_script(editor::INSERT_TAB);
+        }
     }
 }
 
 fn build_webview(
     window: &Window,
     proxy: &EventLoopProxy<AppEvent>,
-    current: &CurrentFile,
+    current: &Current,
     shown: &Rc<Cell<Shown>>,
 ) -> Result<WebView, Box<dyn Error>> {
     let mut context = WebContext::new(Some(data_folder()?));
@@ -93,6 +114,8 @@ fn build_webview(
     let load_server = Arc::clone(&server);
     let (load_shown, click_shown) = (Rc::clone(shown), Rc::clone(shown));
     let (load_proxy, open_proxy) = (proxy.clone(), proxy.clone());
+    let current = current.clone();
+    let first_page = format!("{ORIGIN}{}", current.get().address());
 
     let webview = WebViewBuilder::new_with_web_context(&mut context)
         .with_javascript_disabled()
@@ -111,14 +134,21 @@ fn build_webview(
         )
         .with_navigation_handler(move |url| {
             let shown = click_shown.get();
+            let is_loading = shown == Shown::OldPage;
+            if is_loading && url.strip_prefix(ORIGIN) == Some(current.get().address().as_str()) {
+                return true;
+            }
+            let request = |action| send(&open_proxy, AppEvent::Request(action));
             match navigation::decide(&url, shown) {
                 Decision::Allow => return true,
-                Decision::OpenFile => send(&open_proxy, AppEvent::OpenFile),
+                Decision::OpenFile => request(Action::Open),
+                Decision::Reload => request(Action::Reload),
+                Decision::ToggleEditor => send(&open_proxy, AppEvent::ToggleEditor),
                 Decision::OpenNote(path) => send(&open_proxy, AppEvent::OpenNote(path)),
                 Decision::OpenWeb(url) => send(&open_proxy, AppEvent::OpenWeb(url)),
                 Decision::Deny => {}
             }
-            if shown == Shown::OldDocument {
+            if is_loading {
                 // Any click on the old page has stopped the new one from loading.
                 send(&open_proxy, AppEvent::LoadAgain);
             }
@@ -129,15 +159,11 @@ fn build_webview(
         .with_on_page_load_handler(move |event, _| {
             match event {
                 // Unlike `Finished`, not sent for a load that was stopped.
-                PageLoadEvent::Started => load_shown.set(if load_server.is_screen() {
-                    Shown::Screen
-                } else {
-                    Shown::Document
-                }),
+                PageLoadEvent::Started => load_shown.set(load_server.shown()),
                 PageLoadEvent::Finished => send(&load_proxy, AppEvent::PageLoaded),
             }
         })
-        .with_url(PAGE_URL)
+        .with_url(first_page)
         .build(window)?;
     Ok(webview)
 }

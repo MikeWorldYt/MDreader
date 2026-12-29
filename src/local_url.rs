@@ -7,6 +7,9 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_perc
 pub const IMAGE: &str = "/img";
 pub const NOTE: &str = "/note";
 pub const DIAGRAM: &str = "/diagram";
+/// Links between both ways to show a file. `editor` writes the address of the editor page.
+pub const EDITOR: &str = "/edit";
+pub const VIEW: &str = "/view";
 
 const PATH: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'/')
@@ -31,6 +34,11 @@ pub fn write_diagram(index: usize) -> String {
 
 pub fn read_diagram(query: Option<&str>) -> Option<usize> {
     query?.strip_prefix("n=")?.parse().ok()
+}
+
+/// The number is different for each page, so a page before it cannot be shown again.
+pub fn editor(page: u64) -> String {
+    format!("{EDITOR}?n={page}")
 }
 
 /// Removes the escapes from an address in a document. The result is not validated.

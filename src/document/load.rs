@@ -7,7 +7,7 @@ use std::path::Path;
 use super::{Document, LoadError, encoding};
 
 /// A plain-text page of this size takes about six seconds to appear.
-const MAX_SIZE: u64 = 100 * 1024 * 1024;
+pub const MAX_SIZE: u64 = 100 * 1024 * 1024;
 
 const ERROR_SHARING_VIOLATION: i32 = 32;
 const ERROR_LOCK_VIOLATION: i32 = 33;
@@ -18,8 +18,9 @@ pub fn load(path: &Path) -> Result<Document, LoadError> {
         return Err(LoadError::Folder);
     }
     let bytes = read(path, MAX_SIZE)?;
-    let (text, notice) = encoding::decode(bytes)?;
-    let mut document = Document::new(path, text);
+    let decoded = encoding::decode(bytes)?;
+    let notice = decoded.notice();
+    let mut document = Document::new(path, decoded.text);
     if let Some(notice) = notice {
         document.add_notice(notice);
     }
@@ -43,7 +44,7 @@ pub fn read(path: &Path, limit: u64) -> Result<Vec<u8>, LoadError> {
     }
 }
 
-fn read_error(error: &io::Error) -> LoadError {
+pub fn read_error(error: &io::Error) -> LoadError {
     match (error.kind(), error.raw_os_error()) {
         (_, Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)) => LoadError::InUse,
         (io::ErrorKind::NotFound, _) => LoadError::NotFound,

@@ -1,6 +1,9 @@
 //! App shortcuts. The webview has the keyboard focus and `wry` does not expose its keys,
 //! so they are taken from WebView2 directly.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use tao::event_loop::EventLoopProxy;
 use webview2_com::AcceleratorKeyPressedEventHandler;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -8,16 +11,22 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_PHYSICAL_KEY_STATUS, ICoreWebView2AcceleratorKeyPressedEventArgs,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_O, VK_SHIFT, VK_W,
+    GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_E, VK_F5, VK_MENU, VK_O, VK_R, VK_S, VK_SHIFT, VK_W,
 };
 use wry::{WebView, WebViewExtWindows};
 
+use super::navigation::Shown;
 use crate::app::AppEvent;
+use crate::session::Action;
 
-pub fn attach(webview: &WebView, proxy: EventLoopProxy<AppEvent>) -> windows::core::Result<()> {
+pub fn attach(
+    webview: &WebView,
+    shown: Rc<Cell<Shown>>,
+    proxy: EventLoopProxy<AppEvent>,
+) -> windows::core::Result<()> {
     let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
         if let Some(args) = args {
-            handle(&args, &proxy)?;
+            handle(&args, shown.get(), &proxy)?;
         }
         Ok(())
     }));
@@ -32,6 +41,7 @@ pub fn attach(webview: &WebView, proxy: EventLoopProxy<AppEvent>) -> windows::co
 
 fn handle(
     args: &ICoreWebView2AcceleratorKeyPressedEventArgs,
+    shown: Shown,
     proxy: &EventLoopProxy<AppEvent>,
 ) -> windows::core::Result<()> {
     let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
@@ -43,10 +53,17 @@ fn handle(
         args.VirtualKey(&mut key)?;
         args.PhysicalKeyStatus(&mut status)?;
     }
-    if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || !only_ctrl_is_down() {
+    if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
         return Ok(());
     }
-    let Some(event) = shortcut(key) else {
+    let event = if reloads(key, is_down(VK_CONTROL)) && has_text(shown) {
+        Some(AppEvent::Request(Action::Reload))
+    } else if only_ctrl_is_down() {
+        shortcut(key)
+    } else {
+        None
+    };
+    let Some(event) = event else {
         return Ok(());
     };
     // SAFETY: as above.
@@ -59,10 +76,22 @@ fn handle(
     Ok(())
 }
 
+/// Whether a reload must ask first. The navigation handler cannot always tell: at a heading, a
+/// reload has the same address as a click on the link to it.
+fn has_text(shown: Shown) -> bool {
+    matches!(shown, Shown::Editor | Shown::Unsaved)
+}
+
+fn reloads(key: u32, has_ctrl: bool) -> bool {
+    key == u32::from(VK_F5.0) || has_ctrl && key == u32::from(VK_R.0)
+}
+
 fn shortcut(key: u32) -> Option<AppEvent> {
     match u16::try_from(key).map(VIRTUAL_KEY) {
-        Ok(VK_O) => Some(AppEvent::OpenFile),
-        Ok(VK_W) => Some(AppEvent::Close),
+        Ok(VK_E) => Some(AppEvent::ToggleEditor),
+        Ok(VK_O) => Some(AppEvent::Request(Action::Open)),
+        Ok(VK_S) => Some(AppEvent::Request(Action::Save)),
+        Ok(VK_W) => Some(AppEvent::Request(Action::Close)),
         _ => None,
     }
 }
@@ -83,9 +112,21 @@ mod tests {
 
     #[test]
     fn only_known_keys_are_shortcuts() {
-        assert_eq!(shortcut(u32::from(VK_O.0)), Some(AppEvent::OpenFile));
-        assert_eq!(shortcut(u32::from(VK_W.0)), Some(AppEvent::Close));
+        for (key, event) in [
+            (VK_E, AppEvent::ToggleEditor),
+            (VK_O, AppEvent::Request(Action::Open)),
+            (VK_S, AppEvent::Request(Action::Save)),
+            (VK_W, AppEvent::Request(Action::Close)),
+        ] {
+            assert_eq!(shortcut(u32::from(key.0)), Some(event));
+        }
         assert_eq!(shortcut(u32::from(b'P')), None);
         assert_eq!(shortcut(u32::MAX), None);
+    }
+
+    #[test]
+    fn knows_the_keys_that_reload() {
+        assert!(reloads(u32::from(VK_F5.0), false) && reloads(u32::from(VK_F5.0), true));
+        assert!(reloads(u32::from(VK_R.0), true) && !reloads(u32::from(VK_R.0), false));
     }
 }

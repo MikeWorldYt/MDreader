@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use mdreader::content::Content;
 use mdreader::document::Document;
 use mdreader::view::protocol::{Diagrams, diagram, respond};
 use mdreader::{drawing, render};
@@ -258,7 +259,7 @@ fn diagrams_are_served_with_the_security_headers() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample.md");
     let page = respond(
         &Uri::from_static("mdreader://localhost/"),
-        Some(&path),
+        &Content::File(path),
         &|| true,
     );
     let diagrams = page

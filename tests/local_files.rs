@@ -5,6 +5,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{env, fs, process};
 
+use mdreader::content::Content;
 use mdreader::document::Document;
 use mdreader::document::local_path::{Folder, Kind, is_allowed};
 use mdreader::render;
@@ -25,7 +26,7 @@ fn temporary_folder(name: &str) -> PathBuf {
 
 fn get(address: &str) -> (StatusCode, String, usize) {
     let uri = address.parse::<Uri>().expect("valid address");
-    let response = respond(&uri, Some(&fixture("links.md")), &|| true);
+    let response = respond(&uri, &Content::File(fixture("links.md")), &|| true);
     let content_type = &response.headers()["content-type"];
     (
         response.status(),
@@ -215,7 +216,12 @@ fn large_images_are_limited_one_by_one_and_together() {
     let path = root.join("a.md");
     let status = |name: &str| {
         let uri = format!("mdreader://localhost/img?p={name}").parse::<Uri>();
-        respond(&uri.expect("valid address"), Some(&path), &|| true).status()
+        respond(
+            &uri.expect("valid address"),
+            &Content::File(path.clone()),
+            &|| true,
+        )
+        .status()
     };
     let served = ["0.png", "over.png"].map(status);
     let mut text = "![](over.png)\n".to_owned();
