@@ -15,8 +15,11 @@ pub enum Token<'a> {
         name: String,
         source: &'a str,
     },
-    /// A comment, or something HTML treats as one.
-    Dropped,
+    /// A comment, or something HTML treats as one. Open when its end is missing; HTML then
+    /// reads all that follows as part of it.
+    Dropped {
+        is_open: bool,
+    },
 }
 
 pub struct Tokens<'a> {
@@ -37,8 +40,11 @@ impl<'a> Iterator for Tokens<'a> {
         }
         let after = self.rest.strip_prefix('<')?;
         if let Some(comment) = after.strip_prefix("!--") {
-            self.rest = &comment[comment_end(comment)..];
-            Some(Token::Dropped)
+            let end = comment_end(comment);
+            self.rest = &comment[end.unwrap_or(comment.len())..];
+            Some(Token::Dropped {
+                is_open: end.is_none(),
+            })
         } else if after.starts_with(|c: char| c.is_ascii_alphabetic()) {
             let (name, source) = self.tag(1)?;
             if RAW_TEXT.contains(&name.as_str()) {
@@ -46,15 +52,13 @@ impl<'a> Iterator for Tokens<'a> {
             }
             Some(Token::Start { name, source })
         } else if after.starts_with(['!', '?']) {
-            self.skip_bogus_comment();
-            Some(Token::Dropped)
+            Some(self.bogus_comment())
         } else if let Some(closing) = after.strip_prefix('/') {
             if closing.starts_with(|c: char| c.is_ascii_alphabetic()) {
                 let (name, source) = self.tag(2)?;
                 return Some(Token::End { name, source });
             }
-            self.skip_bogus_comment();
-            Some(Token::Dropped)
+            Some(self.bogus_comment())
         } else {
             self.take(1);
             // Left as it is, it could form a new tag once its neighbours are removed.
@@ -86,20 +90,23 @@ impl<'a> Tokens<'a> {
         Some((name.to_ascii_lowercase(), self.take(length)))
     }
 
-    fn skip_bogus_comment(&mut self) {
-        let end = self.rest.find('>').map_or(self.rest.len(), |at| at + 1);
-        self.take(end);
+    fn bogus_comment(&mut self) -> Token<'a> {
+        let end = self.rest.find('>').map(|at| at + 1);
+        self.take(end.unwrap_or(self.rest.len()));
+        Token::Dropped {
+            is_open: end.is_none(),
+        }
     }
 }
 
-fn comment_end(comment: &str) -> usize {
+fn comment_end(comment: &str) -> Option<usize> {
     comment
         .match_indices('>')
         .find(|&(at, _)| {
             let text = &comment[..at];
             matches!(text, "" | "-") || text.ends_with("--") || text.ends_with("--!")
         })
-        .map_or(comment.len(), |(at, _)| at + 1)
+        .map(|(at, _)| at + 1)
 }
 
 fn raw_text_end(text: &str, name: &str) -> usize {

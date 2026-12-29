@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 
 use mdreader::document::Document;
 use mdreader::render;
-use mdreader::view::navigation::{Decision, decide};
-use mdreader::view::protocol::respond;
+use mdreader::view::navigation::{Decision, Shown, decide};
+use mdreader::view::protocol::{Screen, respond};
+use url::Url;
 use wry::http::Uri;
 
 fn fixture(name: &str) -> PathBuf {
@@ -15,10 +16,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn render_text(text: &str) -> String {
-    render::document_page(&Document {
-        name: "test.md".to_owned(),
-        text: text.to_owned(),
-    })
+    render::document_page(Document::new("test.md", text)).html
 }
 
 fn content(page: &str) -> &str {
@@ -28,7 +26,9 @@ fn content(page: &str) -> &str {
 
 #[test]
 fn hostile_document_keeps_no_active_content() {
-    let page = render::page_for(Some(&fixture("hostile.md")));
+    let page = render::page_for(Some(&fixture("hostile.md")), &|| true)
+        .expect("page is wanted")
+        .html;
     let content = content(&page).to_lowercase();
     for tag in [
         "script", "style", "meta", "base", "link", "iframe", "object", "embed", "form", "input",
@@ -55,8 +55,43 @@ fn hostile_document_keeps_no_active_content() {
 }
 
 #[test]
+fn hostile_document_points_to_nothing_but_web_links() {
+    let page = render::page_for(Some(&fixture("hostile.md")), &|| true)
+        .expect("page is wanted")
+        .html;
+    let targets = |attribute: &str| -> Vec<String> {
+        content(&page)
+            .split(attribute)
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next().map(str::to_owned))
+            .collect()
+    };
+    assert_eq!(
+        targets(" href=\""),
+        ["https://example.com/", "https://evil.example/"]
+    );
+    for attribute in [
+        " src=",
+        " srcset=",
+        " poster=",
+        " data=",
+        " ping=",
+        " background=",
+        " action=",
+    ] {
+        assert_eq!(targets(attribute), [""; 0], "{attribute} survived");
+    }
+    // Blocked images keep their description.
+    for description in ["remote", "no scheme", "share", "file", "embedded"] {
+        assert!(page.contains(&format!("alt=\"{description}\"")));
+    }
+}
+
+#[test]
 fn document_cannot_leave_the_main_element() {
-    let page = render::page_for(Some(&fixture("hostile.md")));
+    let page = render::page_for(Some(&fixture("hostile.md")), &|| true)
+        .expect("page is wanted")
+        .html;
     assert_eq!(page.matches("</main>").count(), 1);
     assert_eq!(page.matches("</body>").count(), 1);
     assert!(page.contains("Text after the closing tags."));
@@ -71,14 +106,13 @@ fn code_blocks_stay_text() {
 
 #[test]
 fn file_names_and_paths_are_escaped() {
-    let page = render::document_page(&Document {
-        name: "</title><script>x</script>".to_owned(),
-        text: String::new(),
-    });
-    assert!(!page.contains("<script"));
+    let page = render::document_page(Document::new("<script>x&.md", "")).html;
+    assert!(!page.contains("<script") && page.contains("&lt;script&gt;"));
 
-    let page = render::page_for(Some(Path::new("C:/missing/<img src=x>&.md")));
-    assert!(page.contains("Cannot open this file"));
+    let page = render::page_for(Some(Path::new("C:/missing/<img src=x>&.md")), &|| true)
+        .expect("page is wanted")
+        .html;
+    assert!(page.contains("Cannot open this file") && page.contains("href=\"/open\""));
     assert!(!page.contains("<img"));
 }
 
@@ -95,7 +129,7 @@ fn every_response_has_the_security_headers() {
         ("mdreader://localhost.evil.com/", 404),
         ("mdreader://evil.com/", 404),
     ] {
-        let response = respond(&Uri::from_static(address), Some(&hostile));
+        let response = respond(&Uri::from_static(address), Some(&hostile), &|| true);
         let header = |name: &str| {
             response
                 .headers()
@@ -115,26 +149,50 @@ fn every_response_has_the_security_headers() {
 }
 
 #[test]
+fn pages_nobody_waits_for_are_not_rendered() {
+    let uri = Uri::from_static("mdreader://localhost/");
+    let response = respond(&uri, Some(&fixture("hostile.md")), &|| false);
+    assert_eq!(response.status(), 404);
+}
+
+#[test]
+fn only_screens_may_open_the_file_picker() {
+    let is_screen = |file: Option<&str>| {
+        let uri = Uri::from_static("mdreader://localhost/");
+        let response = respond(&uri, file.map(fixture).as_deref(), &|| true);
+        response.extensions().get::<Screen>().is_some()
+    };
+    assert!(is_screen(None) && is_screen(Some("missing.md")));
+    assert!(!is_screen(Some("hostile.md")));
+}
+
+#[test]
 fn only_the_page_itself_may_be_navigated_to() {
     for url in [
         "http://mdreader.localhost/",
         "http://mdreader.localhost/#heading",
         "http://mdreader.localhost:80/",
     ] {
-        assert_eq!(decide(url, false), Decision::Allow, "{url}");
+        assert_eq!(decide(url, Shown::Document), Decision::Allow, "{url}");
     }
     for url in [
-        "http://mdreader.localhost.evil.com/",
-        "http://mdreader.localhost@evil.com/",
         "http://user:pass@mdreader.localhost/",
         "http://mdreader.localhost:8080/",
         "https://mdreader.localhost/",
-        "http://evil.com/#http://mdreader.localhost/",
         "http://mdreader.localhost/style.css",
         "http://mdreader.localhost/?q=1",
         "http://mdreader.localhost//evil.com",
-        "https://example.com/",
+        "http://mdreader.localhost/img?p=a.svg",
+        "http://mdreader.localhost/note",
+        "http://mdreader.localhost/note?q=a.md",
+        "http://mdreader.localhost/note/?p=a.md",
+        "http://mdreader.localhost:8080/note?p=a.md",
+        "https://mdreader.localhost/note?p=a.md",
+        "mdreader://localhost/note?p=a.md",
+        "ftp://example.com/",
         "file:///C:/Windows/win.ini",
+        "file://server/share/a.md",
+        "\\\\server\\share\\a.md",
         "javascript:alert(1)",
         "data:text/html,x",
         "about:blank",
@@ -142,16 +200,53 @@ fn only_the_page_itself_may_be_navigated_to() {
         "not a url",
         "",
     ] {
-        assert_eq!(decide(url, false), Decision::Deny, "{url}");
-        assert_eq!(decide(url, true), Decision::Deny, "{url}");
+        assert_eq!(decide(url, Shown::Document), Decision::Deny, "{url}");
+        assert_eq!(decide(url, Shown::Screen), Decision::Deny, "{url}");
+    }
+}
+
+#[test]
+fn addresses_that_look_like_the_page_are_ordinary_web_links() {
+    for url in [
+        "https://example.com/a?b=c#d",
+        "mailto:a@b.c",
+        "http://mdreader.localhost.evil.com/note?p=a.md",
+        "http://mdreader.localhost@evil.com/",
+        "http://evil.com/#http://mdreader.localhost/",
+        "http://xmdreader.localhost/open",
+    ] {
+        let expected = Decision::OpenWeb(Url::parse(url).expect("valid address"));
+        assert_eq!(decide(url, Shown::Document), expected, "{url}");
+        assert_eq!(decide(url, Shown::Screen), expected, "{url}");
+    }
+}
+
+#[test]
+fn note_links_carry_the_decoded_path() {
+    let url = "http://mdreader.localhost/note?p=..%2Fa%20b/%C3%B1.md";
+    assert_eq!(
+        decide(url, Shown::Document),
+        Decision::OpenNote("../a b/ñ.md".to_owned())
+    );
+    assert_eq!(decide(url, Shown::Screen), Decision::Deny);
+}
+
+#[test]
+fn links_of_the_document_before_open_no_note() {
+    for (url, expected) in [
+        ("http://mdreader.localhost/", Decision::Allow),
+        ("http://mdreader.localhost/note?p=a.md", Decision::Deny),
+        ("http://mdreader.localhost/open", Decision::Deny),
+    ] {
+        assert_eq!(decide(url, Shown::OldDocument), expected, "{url}");
     }
 }
 
 #[test]
 fn a_document_cannot_open_the_file_picker() {
     let url = "http://mdreader.localhost/open";
-    assert_eq!(decide(url, true), Decision::OpenFile);
-    assert_eq!(decide(url, false), Decision::Deny);
+    assert_eq!(decide(url, Shown::Screen), Decision::OpenFile);
+    assert_eq!(decide(url, Shown::Document), Decision::Deny);
 }
 
 #[test]
@@ -190,10 +285,7 @@ fn hostile_content_stays_text_in_mdx_and_front_matter() {
         format!("- a\n\n  <div>{hostile}</div>"),
         format!("export const a = `{hostile}`"),
     ] {
-        let page = render::document_page(&Document {
-            name: "test.mdx".to_owned(),
-            text,
-        });
+        let page = render::document_page(Document::new("test.mdx", text)).html;
         assert!(
             !page.contains("<script") && !page.contains("<img"),
             "{page}"

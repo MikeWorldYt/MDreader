@@ -57,7 +57,7 @@ pub fn balance(html: &str, allowed: impl Fn(&str, &str) -> bool) -> Option<Strin
                 output.start(name, source)?;
             }
             Token::End { name, source } if allowed(&name, source) => output.end(&name),
-            Token::Start { .. } | Token::End { .. } | Token::Dropped => {}
+            Token::Start { .. } | Token::End { .. } | Token::Dropped { .. } => {}
         }
     }
     Some(output.html)

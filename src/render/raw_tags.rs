@@ -1,5 +1,5 @@
-//! Shows tags such as `<style>` as text. HTML reads all that follows them as their content,
-//! so removing them later would also remove the rest of the document.
+//! Shows tags such as `<style>` and unclosed comments as text. HTML reads all that follows
+//! them as their content, so removing them later would also remove the rest of the document.
 
 use pulldown_cmark::{Event, Tag, TagEnd};
 
@@ -18,7 +18,7 @@ pub fn show<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> {
             Event::Html(text) | Event::Text(text) if html_block.is_some() => {
                 html_block.get_or_insert_default().push_str(&text);
             }
-            Event::InlineHtml(tag) if tokens(&tag).any(|token| is_raw_text(&token)) => {
+            Event::InlineHtml(tag) if tokens(&tag).any(|token| hides_what_follows(&token)) => {
                 output.push(Event::Text(tag));
             }
             event => output.push(event),
@@ -27,10 +27,11 @@ pub fn show<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> {
     output
 }
 
-fn is_raw_text(token: &Token) -> bool {
+fn hides_what_follows(token: &Token) -> bool {
     match token {
         Token::Start { name, .. } | Token::End { name, .. } => RAW_TEXT.contains(&name.as_str()),
-        Token::Text(_) | Token::Dropped => false,
+        Token::Dropped { is_open } => *is_open,
+        Token::Text(_) => false,
     }
 }
 
@@ -39,10 +40,10 @@ fn push_block(output: &mut Vec<Event>, html: &str) {
     let mut rest = html;
     let mut plain = String::with_capacity(html.len());
     while let Some(token) = tokens.next() {
-        // Longer than the tag itself for raw text elements, whose content comes with it.
+        // Longer than the tag itself for raw text elements and comments, which bring their content.
         let source = &rest[..rest.len() - tokens.rest().len()];
         rest = tokens.rest();
-        if !is_raw_text(&token) {
+        if !hides_what_follows(&token) {
             plain.push_str(source);
             continue;
         }

@@ -5,7 +5,8 @@ use std::collections::HashSet;
 
 use ammonia::Builder;
 
-use super::nesting;
+use super::{anchors, links, nesting};
+use crate::document::Document;
 
 /// Exactly what the Markdown parser writes for task lists. Any other `<input>` is removed.
 const CHECKBOXES: &[&str] = &[
@@ -32,13 +33,18 @@ const CLASSES: &[(&str, &[&str])] = &[
     ("sup", &["footnote-reference"]),
 ];
 
+/// Links and images are relative to `document`.
 /// Returns `None` when the HTML is nested too deeply to be parsed in reasonable time.
-pub fn clean(html: &str) -> Option<String> {
+pub fn clean(html: &str, document: &Document) -> Option<String> {
     let tags = document_tags();
     let balanced = nesting::balance(html, |name, source| {
         tags.contains(name) || CHECKBOXES.contains(&source)
     })?;
-    Some(builder().clean(&balanced).to_string())
+    let mut builder = builder();
+    let links = links::Rewriter::new(document);
+    builder.attribute_filter(move |tag, name, value| links.attribute(tag, name, value));
+    let html = anchors::complete(&balanced);
+    Some(builder.clean(&html).to_string())
 }
 
 /// Tags a document may use in raw HTML.
@@ -57,7 +63,7 @@ fn builder() -> Builder<'static> {
         .add_tag_attributes("td", ["style"])
         .add_tag_attributes("th", ["style"])
         .filter_style_properties(HashSet::from(["text-align"]))
-        .url_schemes(HashSet::from(["http", "https", "mailto"]));
+        .url_schemes(HashSet::from(links::SCHEMES));
     for (tag, classes) in CLASSES {
         builder.add_allowed_classes(*tag, *classes);
     }

@@ -4,10 +4,7 @@ use mdreader::document::Document;
 use mdreader::render;
 
 fn render_mdx(text: &str) -> String {
-    render::document_page(&Document {
-        name: "test.mdx".to_owned(),
-        text: text.to_owned(),
-    })
+    render::document_page(Document::new("test.mdx", text)).html
 }
 
 #[test]

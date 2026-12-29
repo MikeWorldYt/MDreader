@@ -1,10 +1,13 @@
 //! Reads a file from disk and maps every failure to a reason the user can act on.
 
-use std::fs;
-use std::io;
+use std::fs::File;
+use std::io::{self, Read};
 use std::path::Path;
 
-use super::{Document, LoadError, display_name};
+use super::{Document, LoadError, encoding};
+
+/// A plain-text page of this size takes about six seconds to appear.
+const MAX_SIZE: u64 = 100 * 1024 * 1024;
 
 const ERROR_SHARING_VIOLATION: i32 = 32;
 const ERROR_LOCK_VIOLATION: i32 = 33;
@@ -14,16 +17,30 @@ pub fn load(path: &Path) -> Result<Document, LoadError> {
     if path.is_dir() {
         return Err(LoadError::Folder);
     }
-    let bytes = fs::read(path).map_err(|error| read_error(&error))?;
-    let text = String::from_utf8(bytes).map_err(|_| LoadError::NotUtf8)?;
-    let text = match text.strip_prefix('\u{feff}') {
-        Some(without_bom) => without_bom.to_owned(),
-        None => text,
-    };
-    Ok(Document {
-        name: display_name(path),
-        text,
-    })
+    let bytes = read(path, MAX_SIZE)?;
+    let (text, notice) = encoding::decode(bytes)?;
+    let mut document = Document::new(path, text);
+    if let Some(notice) = notice {
+        document.add_notice(notice);
+    }
+    Ok(document)
+}
+
+/// Returns `LoadError::TooLarge` above `limit` bytes.
+pub fn read(path: &Path, limit: u64) -> Result<Vec<u8>, LoadError> {
+    let to_load_error = |error| read_error(&error);
+    let file = File::open(path).map_err(to_load_error)?;
+    let size = file.metadata().map_err(to_load_error)?.len();
+    if size > limit {
+        return Err(LoadError::TooLarge(size, limit));
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
+    // The file may grow while it is read.
+    let read = file.take(limit + 1).read_to_end(&mut bytes);
+    match read.map_err(to_load_error)? as u64 {
+        size if size > limit => Err(LoadError::TooLarge(size, limit)),
+        _ => Ok(bytes),
+    }
 }
 
 fn read_error(error: &io::Error) -> LoadError {
@@ -48,7 +65,7 @@ mod tests {
     #[test]
     fn removes_the_utf8_bom() {
         let document = load(&fixture("bom.md"));
-        assert!(document.is_ok_and(|document| document.text.starts_with("# BOM")));
+        assert!(document.is_ok_and(|document| document.text().starts_with("# BOM")));
     }
 
     #[test]
@@ -58,9 +75,16 @@ mod tests {
             Some(LoadError::NotFound)
         );
         assert_eq!(load(&fixture("")).err(), Some(LoadError::Folder));
+        assert_eq!(load(&fixture("binary.md")).err(), Some(LoadError::NotText));
+    }
+
+    #[test]
+    fn refuses_files_over_the_limit_and_says_why() {
+        let error = read(&fixture("bom.md"), 5).err();
+        assert!(matches!(error, Some(LoadError::TooLarge(size, 5)) if size > 5));
         assert_eq!(
-            load(&fixture("invalid-utf8.md")).err(),
-            Some(LoadError::NotUtf8)
+            LoadError::TooLarge(100 * 1024 * 1024 + 1, 100 * 1024 * 1024).to_string(),
+            "The file is too large: 100.1 MB. The limit is 100 MB."
         );
     }
 }

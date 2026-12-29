@@ -118,7 +118,7 @@ input[type="checkbox"]:checked::before {
   transform: rotate(45deg);
 }
 
-a {
+a[href] {
   color: var(--link);
 }
 
@@ -169,6 +169,12 @@ pre {
   border-radius: 6px;
   overflow-x: auto;
   overflow-wrap: normal;
+}
+
+/* A whole file without formatting, where most lines are paragraphs. */
+.plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 pre code {
@@ -253,6 +259,33 @@ img {
   max-width: 100%;
 }
 
+/* The sanitiser removes the address of an image that may not or cannot be shown. */
+img:not([src]) {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+img:not([src], [alt]) {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  vertical-align: bottom;
+}
+
+/* An empty description marks a decoration. */
+img[alt=""]:not([src]) {
+  display: none;
+}
+
+a[href] img:not([src]) {
+  color: var(--link);
+  border-color: currentColor;
+}
+
 .screen {
   display: flex;
   flex-direction: column;
@@ -272,6 +305,12 @@ img {
   padding: 8px 16px;
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+.notice::before {
+  content: "\2139";
+  margin-right: 8px;
+  color: var(--note);
 }
 
 .path, .hint {

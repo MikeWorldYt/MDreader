@@ -13,10 +13,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn render_named(name: &str, text: &str) -> String {
-    render::document_page(&Document {
-        name: name.to_owned(),
-        text: text.to_owned(),
-    })
+    render::document_page(Document::new(name, text)).html
 }
 
 fn render_mdx(text: &str) -> String {
@@ -61,7 +58,9 @@ fn without_markers(line: &str) -> &str {
 fn no_line_of_the_fixtures_is_lost() {
     for name in ["sample.mdx", "edge-cases.mdx"] {
         let source = fs::read_to_string(fixture(name)).expect("fixture is readable");
-        let page = render::page_for(Some(&fixture(name)));
+        let page = render::page_for(Some(&fixture(name)), &|| true)
+            .expect("page is wanted")
+            .html;
         let text = visible_text(&page);
         let text_letters = letters(&text);
         for line in source.lines().map(without_markers) {

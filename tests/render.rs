@@ -9,14 +9,13 @@ fn render_fixture(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name);
-    render::page_for(Some(&path))
+    render::page_for(Some(&path), &|| true)
+        .expect("page is wanted")
+        .html
 }
 
 fn render_text(text: &str) -> String {
-    render::document_page(&Document {
-        name: "test.md".to_owned(),
-        text: text.to_owned(),
-    })
+    render::document_page(Document::new("test.md", text)).html
 }
 
 fn assert_contains(page: &str, parts: &[&str]) {
@@ -204,6 +203,70 @@ fn raw_text_tags_are_shown_and_hide_nothing() {
     );
     let page = render_text("<div title=\"\n\nStill *here*");
     assert_contains(&page, &["&lt;div title=", "Still <em>here</em>"]);
+}
+
+#[test]
+fn odd_files_are_shown_with_a_notice_or_a_reason() {
+    let notice = "<main>\n<p class=\"notice\">Not&#32;valid&#32;UTF-8.";
+    let page = render_fixture("invalid-utf8.md");
+    assert_contains(&page, &[notice, "Bad</h1>", "<p>Café</p>"]);
+
+    let page = render_fixture("utf16.md");
+    assert_contains(&page, &["UTF-16</h1>", "<p>Canción, 日本語.</p>"]);
+    assert!(!page.contains("class=\"notice\""));
+
+    let page = render_fixture("binary.md");
+    assert_contains(
+        &page,
+        &["Cannot open this file", "look&#32;like&#32;a&#32;text"],
+    );
+
+    for text in ["", " \n\t\r\n"] {
+        assert_contains(&render_text(text), &["<h1>This file is empty.</h1>"]);
+    }
+}
+
+#[test]
+fn large_files_are_shown_as_plain_text() {
+    let text = "*a* <b> & canción\n".repeat(120_000);
+    let page = render_text(&text);
+    assert_contains(
+        &page,
+        &[
+            "Too&#32;large",
+            "<pre class=\"plain\">\n*a* &lt;b&gt; &amp; canción\n",
+        ],
+    );
+    assert_eq!(page.matches("canción").count(), 120_000);
+    assert!(!page.contains("<em>"));
+}
+
+#[test]
+fn files_that_grow_too_much_in_html_are_refused() {
+    let megabyte = 1024 * 1024;
+    let page = render_text(&"&".repeat(41 * megabyte));
+    assert!(page.len() < 2_000 && page.contains("Cannot open this file"));
+    assert!(page.contains("205&#32;MB"), "{page}");
+    assert!(render_text(&"&".repeat(39 * megabyte)).len() > 195 * megabyte);
+}
+
+#[test]
+fn unclosed_comments_are_shown_and_hide_nothing() {
+    for text in [
+        "<div>\n<!-- note\n\nmore -->\n</div>\n\n*after*",
+        "<div>\n<?note\n\nmore\n</div>\n\n*after*",
+        "<div><!-- note\n\n*after*",
+        "- <!-- note\n\n*after*",
+        "> <!-- note\n\n*after*",
+    ] {
+        let page = render_text(text);
+        assert_contains(&page, &["note", "<em>after</em>"]);
+    }
+    let page = render_text("First\n\n<!-- never closed\n\nLast > line");
+    assert_contains(&page, &["&lt;!-- never closed\n\nLast &gt; line"]);
+
+    let page = render_text("<div>\n<!-- hidden\nnote > --> shown\n</div>\n\n<!-- a\n\nb -->");
+    assert!(page.contains("shown") && !page.contains("hidden") && !page.contains("&lt;!--"));
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use pulldown_cmark::{BlockQuoteKind, Event, Options, Parser, Tag, html};
 
-use super::{footnotes, front_matter, headings, mdx, raw_tags};
+use super::{footnotes, front_matter, headings, links, mdx, raw_tags};
 
 const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_TASKLISTS)
@@ -33,7 +33,8 @@ pub fn to_html(text: &str, is_mdx: bool) -> String {
 fn push_events(output: &mut String, events: Vec<Event>) {
     let mut events = footnotes::move_to_end(events);
     headings::add_ids(&mut events);
-    html::push_html(output, events.into_iter().flat_map(with_alert_title));
+    let events = links::describe(events.into_iter());
+    html::push_html(output, events.flat_map(with_alert_title));
 }
 
 /// The parser marks an alert only with a class, but its type must also be readable.

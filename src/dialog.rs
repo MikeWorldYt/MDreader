@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use rfd::{FileDialog, MessageDialog, MessageLevel};
 use tao::window::Window;
 
+const CANNOT_SHOW: &str = "MDreader cannot show the document.";
+
 /// Starts in the folder of the current file, like Notepad.
 pub fn pick_file(parent: &Window, current: Option<&Path>) -> Option<PathBuf> {
     let mut dialog = FileDialog::new()
@@ -20,16 +22,22 @@ pub fn pick_file(parent: &Window, current: Option<&Path>) -> Option<PathBuf> {
 }
 
 pub fn show_error(parent: &Window, error: &dyn Error) {
-    error_message(error).set_parent(parent).show();
+    error_message(CANNOT_SHOW, error).set_parent(parent).show();
+}
+
+pub fn show_link_error(parent: &Window, error: &dyn Error) {
+    error_message("This link cannot be opened.", error)
+        .set_parent(parent)
+        .show();
 }
 
 pub fn show_startup_error(error: &dyn Error) {
-    error_message(error).show();
+    error_message(CANNOT_SHOW, error).show();
 }
 
-fn error_message(error: &dyn Error) -> MessageDialog {
+fn error_message(problem: &str, error: &dyn Error) -> MessageDialog {
     MessageDialog::new()
         .set_level(MessageLevel::Error)
         .set_title("MDreader")
-        .set_description(format!("MDreader cannot show the document.\n\n{error}"))
+        .set_description(format!("{problem}\n\n{error}"))
 }

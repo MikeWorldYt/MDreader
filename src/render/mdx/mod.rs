@@ -98,7 +98,7 @@ fn is_plain_html(html: &str, html_tags: &HashSet<&str>) -> bool {
     let mut tokens = tokens(html);
     let only_plain_tags = tokens.by_ref().all(|token| match token {
         Token::Text(_) => true,
-        Token::Dropped => false,
+        Token::Dropped { .. } => false,
         Token::Start { name, source } | Token::End { name, source } => {
             let written_name = source.trim_start_matches(['<', '/']);
             html_tags.contains(name.as_str())
