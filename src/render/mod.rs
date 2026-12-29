@@ -21,11 +21,8 @@ use std::path::Path;
 
 pub use page::Page;
 
-use crate::document::{Document, Notice, load};
+use crate::document::{Document, MAX_FORMATTED, Notice, load};
 use crate::drawing::IsWanted;
-
-/// About one second in a release build, the longest the window waits for its first page.
-const MAX_FORMATTED: usize = 2 * 1024 * 1024;
 
 /// Reads the file on every call, which is what makes F5 a reload from disk.
 /// Returns `None` when `is_wanted` turns false while the file is read.

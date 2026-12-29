@@ -1,16 +1,24 @@
 //! A document as text, and the reasons a file cannot become one.
 //! Knows nothing about windows or HTML.
 
+mod draft;
 mod encoding;
+mod line_ending;
 mod load;
 pub mod local_path;
+mod replace;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+pub use draft::{Draft, EditError, Question, SaveError};
 pub use load::{load, read};
 
-#[derive(Debug)]
+/// Larger texts are shown without formatting and cannot be edited. Formatting this much takes
+/// about one second in a release build, the longest the window waits for its first page.
+pub const MAX_FORMATTED: usize = 2 * 1024 * 1024;
+
+#[derive(Debug, Clone)]
 pub struct Document {
     path: PathBuf,
     text: String,
@@ -80,7 +88,7 @@ impl fmt::Display for Notice {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadError {
     NotFound,
     AccessDenied,
