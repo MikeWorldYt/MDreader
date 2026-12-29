@@ -6,8 +6,8 @@ use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::OnceLock;
-use std::sync::mpsc::{self, Receiver};
-use std::time::Instant;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::time::Duration;
 use std::{env, mem, thread};
 
 use windows::Win32::Foundation::HANDLE;
@@ -66,21 +66,26 @@ impl Process {
         }
     }
 
-    /// `Ok(None)` when the process says it cannot draw this. After an error it is not usable.
-    pub fn draw(&mut self, order: &Order, until: Instant) -> io::Result<Option<String>> {
-        wire::write(&mut self.requests, order.kind.tag(), order.source)?;
-        let left = until.saturating_duration_since(Instant::now());
-        let (tag, drawing) = self
-            .replies
-            .recv_timeout(left)
-            .map_err(|_| ErrorKind::TimedOut)?;
-        Ok((tag == server::DONE).then_some(drawing))
+    pub fn ask(&mut self, order: &Order) -> io::Result<()> {
+        wire::write(&mut self.requests, order.kind.tag(), order.source)
+    }
+
+    /// `None` while the process is busy, and `Some(Ok(None))` when it says it cannot draw this.
+    /// After an error it is not usable.
+    pub fn answer(&self, patience: Duration) -> Option<io::Result<Option<String>>> {
+        match self.replies.recv_timeout(patience) {
+            Ok((tag, drawing)) => Some(Ok((tag == server::DONE).then_some(drawing))),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => Some(Err(ErrorKind::BrokenPipe.into())),
+        }
     }
 }
 
 impl Drop for Process {
     fn drop(&mut self) {
         let _ = self.child.kill();
+        // Until then it still takes up memory, and must count as running.
+        let _ = self.child.wait();
     }
 }
 

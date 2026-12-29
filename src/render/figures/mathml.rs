@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use ammonia::Builder;
 
-use super::values::attribute;
+use super::values::{attribute, has_few_negative_spaces};
 use crate::render::tags::{Token, tokens};
 
 /// Far above real formulas. The HTML parser takes quadratic time on deep nesting.
@@ -101,9 +101,13 @@ impl Cleaner {
         Self(builder)
     }
 
-    /// `None` when the formula is not well-formed or nested too deeply.
+    /// `None` when the formula is not well-formed, nested too deeply, or could cover other text.
     pub fn clean(&self, mathml: &str) -> Option<String> {
-        has_valid_structure(mathml).then(|| self.0.clean(mathml).to_string())
+        if !has_valid_structure(mathml) {
+            return None;
+        }
+        let html = self.0.clean(mathml).to_string();
+        has_few_negative_spaces(&html).then_some(html)
     }
 }
 
@@ -226,6 +230,16 @@ mod tests {
             let html = Cleaner::new().clean(&format!("<math>{content}</math>"));
             assert_eq!(html, None, "{content}");
         }
+    }
+
+    #[test]
+    fn negative_spaces_are_limited_in_total() {
+        let repeated = |count: usize| {
+            let space = "<mspace style=\"margin-left: -0.5em\"/>".repeat(count);
+            Cleaner::new().clean(&format!("<math>{space}</math>"))
+        };
+        assert!(repeated(6).is_some());
+        assert!(repeated(7).is_none());
     }
 
     #[test]

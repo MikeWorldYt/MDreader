@@ -16,7 +16,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn render_text(text: &str) -> String {
-    render::document_page(Document::new("test.md", text)).html
+    render::document_page(Document::new("test.md", text), &|| true).html
 }
 
 fn content(page: &str) -> &str {
@@ -106,7 +106,7 @@ fn code_blocks_stay_text() {
 
 #[test]
 fn file_names_and_paths_are_escaped() {
-    let page = render::document_page(Document::new("<script>x&.md", "")).html;
+    let page = render::document_page(Document::new("<script>x&.md", ""), &|| true).html;
     assert!(!page.contains("<script") && page.contains("&lt;script&gt;"));
 
     let page = render::page_for(Some(Path::new("C:/missing/<img src=x>&.md")), &|| true)
@@ -288,7 +288,7 @@ fn hostile_content_stays_text_in_mdx_and_front_matter() {
         format!("- a\n\n  <div>{hostile}</div>"),
         format!("export const a = `{hostile}`"),
     ] {
-        let page = render::document_page(Document::new("test.mdx", text)).html;
+        let page = render::document_page(Document::new("test.mdx", text), &|| true).html;
         assert!(
             !page.contains("<script") && !page.contains("<img"),
             "{page}"

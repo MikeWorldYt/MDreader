@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 
+use super::svg_values::is_safe;
 use crate::render::tags::{Token, tokens};
 
 /// Larger ones are unreadable, and slow to paint.
@@ -26,9 +27,6 @@ const TAGS: &[&str] = &[
     "text",
     "tspan",
 ];
-/// The icon in C4 diagrams, which is part of the library.
-const ICON: &str = "data:image/png;base64,";
-
 /// Width and height of the diagram. `None` when it is not well-formed, or has anything that
 /// could load, link or run something.
 pub fn check(svg: &str) -> Option<(f32, f32)> {
@@ -108,25 +106,6 @@ fn attributes(tag: &str) -> Option<Vec<(&str, &str)>> {
     Some(attributes)
 }
 
-fn is_safe(name: &str, value: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    if name.starts_with("on") || value.contains('<') {
-        return false;
-    }
-    if name.ends_with("href") {
-        return value.starts_with(ICON);
-    }
-    let value = value.to_ascii_lowercase();
-    // A backslash could hide the word `url`. The renderer never writes one.
-    let is_label = name.starts_with("data-") || name == "id";
-    is_label
-        || !value.contains(['\\', '@'])
-            && value
-                .split("url(")
-                .skip(1)
-                .all(|target| target.starts_with('#'))
-}
-
 fn view_size(attributes: &[(&str, &str)]) -> Option<(f32, f32)> {
     let (_, view) = attributes.iter().find(|(name, _)| *name == "viewBox")?;
     let numbers: Vec<f32> = view
@@ -149,7 +128,7 @@ mod tests {
 
     fn check_content(content: &str) -> Option<(f32, f32)> {
         check(&format!(
-            "<svg xmlns=\"x\" viewBox=\"0 0 20 10.5\">{content}</svg>"
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 20 10.5\">{content}</svg>"
         ))
     }
 
@@ -159,6 +138,7 @@ mod tests {
             "",
             "<g class=\"a\"><path d=\"M 0 0\" marker-end=\"url(#a-0)\" /></g>",
             "<text x=\"1\">a &lt;b&gt; &amp; url(x) \"c\" onclick=1<tspan>ñ</tspan></text>",
+            "<rect style=\"fill: rgb(1, 2, 3); font-size: 2px;\" transform=\"rotate(1) scale(2)\"/>",
             "<rect data-label=\"a@b\\c\" id=\"url(a)\"/>",
             "<image xlink:href=\"data:image/png;base64,AAAA\"/>",
         ] {
@@ -181,6 +161,13 @@ mod tests {
             "<rect fill=\"URL( #a)\"/>",
             "<rect fill=\"\\75rl(//evil)\"/>",
             "<rect style=\"@import 'a'\"/>",
+            "<rect fill=\"image-set('//evil' 1x)\"/>",
+            "<rect fill=\"src(#a)\"/>",
+            "<rect fill=\"rgb(0 0 0) //evil.example/a\"/>",
+            "<rect fill=\"https://evil.example/\"/>",
+            "<rect style=\"background: red\"/>",
+            "<rect style=\"fill: image(#a)\"/>",
+            "<rect filter=\"url(#a)\"/>",
             "<rect fill=\"\"\"/>",
             "<rect fill=\"a\"x=\"1\"/>",
             "<rect x=\"1\" x=\"2\"/>",

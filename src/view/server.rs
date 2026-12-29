@@ -12,10 +12,11 @@ use wry::http::{Response, Uri};
 
 use super::protocol;
 use crate::app::CurrentFile;
+use crate::drawing::IsWanted;
 
 type Answer = Response<Cow<'static, [u8]>>;
 /// Gets the address, the current file, and whether the page is still wanted.
-type Handler = dyn Fn(&Uri, Option<&Path>, &dyn Fn() -> bool) -> Answer + Send + Sync;
+type Handler = dyn Fn(&Uri, Option<&Path>, IsWanted) -> Answer + Send + Sync;
 
 struct Job {
     uri: Uri,
@@ -35,7 +36,7 @@ impl Server {
 
     fn with_handler(
         current: CurrentFile,
-        handler: impl Fn(&Uri, Option<&Path>, &dyn Fn() -> bool) -> Answer + Send + Sync + 'static,
+        handler: impl Fn(&Uri, Option<&Path>, IsWanted) -> Answer + Send + Sync + 'static,
     ) -> Self {
         Self {
             current,

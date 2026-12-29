@@ -15,7 +15,7 @@ fn render_in_time(name: &str, text: &str) -> String {
 
 fn render_file_in_time(file: &str, name: &str, text: &str) -> String {
     let start = Instant::now();
-    let page = render::document_page(Document::new(file, text)).html;
+    let page = render::document_page(Document::new(file, text), &|| true).html;
     let elapsed = start.elapsed();
     println!("{name}: {} bytes in {elapsed:?}", text.len());
     assert!(elapsed < TIME_LIMIT, "{name} took {elapsed:?}");
@@ -185,5 +185,24 @@ fn new_syntax_is_read_in_linear_time() {
             let page = render_file_in_time(file, &format!("{name} in {file}"), &text);
             assert!(!page.contains(NOTICE), "{name} was limited");
         }
+    }
+}
+
+#[test]
+fn a_tag_in_a_table_is_not_copied_for_each_row() {
+    let title = "t".repeat(20_000);
+    for (open, row) in [
+        ("<table>", "<tr>x"),
+        ("<table><tr>", "<tr>x"),
+        ("<table><tbody>", "<tbody>x"),
+        ("<table><tr><td>a</td>", "<td>a</td>x"),
+        ("<table>", "<col>x"),
+        ("<table>", "<table>x</table>"),
+        ("<table><caption>a</caption>", "<caption></caption>x"),
+    ] {
+        let text = format!("{open}<b title=\"{title}\">{}", row.repeat(4_000));
+        let page = render::document_page(Document::new("test.md", text), &|| true).html;
+        assert!(page.len() < 500_000, "{open} {row}: {} bytes", page.len());
+        assert_eq!(page.matches("<b title").count(), 1, "{open}");
     }
 }

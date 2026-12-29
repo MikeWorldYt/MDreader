@@ -5,6 +5,9 @@ use std::borrow::Cow;
 
 /// Wider spaces could push text out of the page.
 const MAX_LENGTH: f32 = 20.0;
+/// For all negative spaces of a formula together. About twenty `\\!`.
+const MAX_NEGATIVE: f32 = 3.01;
+const NEGATIVE: &str = "margin-left: -";
 
 /// `None` removes the attribute.
 pub fn attribute<'a>(name: &str, value: &'a str) -> Option<Cow<'a, str>> {
@@ -46,12 +49,25 @@ fn is_color(value: &str) -> bool {
     numbers.is_some_and(|numbers| numbers.bytes().all(|b| b.is_ascii_digit() || b == b' '))
 }
 
+/// Many small ones would move a formula over the text around it like a single large one.
+pub fn has_few_negative_spaces(html: &str) -> bool {
+    let spaces = html.split(NEGATIVE).skip(1).map(|rest| {
+        let end = rest.find([';', '"']).unwrap_or(rest.len());
+        ems(&rest[..end]).unwrap_or(f32::INFINITY)
+    });
+    spaces.sum::<f32>() <= MAX_NEGATIVE
+}
+
 fn is_length(value: &str, minimum: f32) -> bool {
+    ems(value).is_some_and(|ems| (minimum..=MAX_LENGTH).contains(&ems))
+}
+
+fn ems(value: &str) -> Option<f32> {
     let unit_start = value
         .find(|c: char| c.is_ascii_alphabetic())
         .unwrap_or(value.len());
     let (number, unit) = value.split_at(unit_start);
-    let ems = match unit {
+    let factor = match unit {
         "em" => 1.0,
         "ex" => 0.5,
         "cm" => 2.4,
@@ -60,9 +76,7 @@ fn is_length(value: &str, minimum: f32) -> bool {
         "pt" => 0.083,
         "pc" => 1.0,
         "px" => 0.0625,
-        _ => return false,
+        _ => return None,
     };
-    number
-        .parse::<f32>()
-        .is_ok_and(|number| (minimum..=MAX_LENGTH).contains(&(number * ems)))
+    number.parse::<f32>().ok().map(|number| number * factor)
 }

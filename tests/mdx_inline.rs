@@ -4,7 +4,7 @@ use mdreader::document::Document;
 use mdreader::render;
 
 fn render_mdx(text: &str) -> String {
-    render::document_page(Document::new("test.mdx", text)).html
+    render::document_page(Document::new("test.mdx", text), &|| true).html
 }
 
 #[test]

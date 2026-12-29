@@ -12,6 +12,7 @@ use wry::http::{Response, StatusCode, Uri};
 
 use crate::document::local_path::{Folder, Kind, MAX_IMAGE_SIZE, image_type};
 use crate::document::read;
+use crate::drawing::IsWanted;
 use crate::{local_url, render};
 
 pub const SCHEME: &str = "mdreader";
@@ -39,7 +40,7 @@ pub fn is_page(uri: &Uri) -> bool {
 pub fn respond(
     uri: &Uri,
     current: Option<&Path>,
-    is_wanted: &dyn Fn() -> bool,
+    is_wanted: IsWanted,
 ) -> Response<Cow<'static, [u8]>> {
     if uri.host() != Some(HOST) {
         return not_found();

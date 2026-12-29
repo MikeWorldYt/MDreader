@@ -5,6 +5,7 @@
 mod find;
 mod mathml;
 mod svg;
+mod svg_values;
 mod values;
 
 use std::hash::{BuildHasher, RandomState};
@@ -14,7 +15,8 @@ use pulldown_cmark::Event;
 use self::find::{Found, find};
 use self::mathml::Cleaner;
 use super::page::escape;
-use crate::drawing::{self, Kind, Order};
+use super::tags::{Token, tokens};
+use crate::drawing::{self, IsWanted, Kind, Order};
 use crate::local_url;
 
 const MAX_FORMULAS: usize = 5_000;
@@ -35,7 +37,7 @@ pub struct Figures {
 }
 
 impl Figures {
-    pub fn draw(events: Vec<Event>) -> (Vec<Event>, Self) {
+    pub fn draw<'a>(events: Vec<Event<'a>>, is_wanted: IsWanted) -> (Vec<Event<'a>>, Self) {
         let mut figures = Self {
             marker: format!("mdreader-{:016x}-", RandomState::new().hash_one(0)),
             html: Vec::new(),
@@ -45,7 +47,7 @@ impl Figures {
         if found.is_empty() {
             return (events, figures);
         }
-        let mut drawn = figures.draw_all(&found).into_iter();
+        let mut drawn = figures.draw_all(&found, is_wanted).into_iter();
         let mut found = found.into_iter().peekable();
         let mut output = Vec::with_capacity(events.len());
         let mut hidden_until = None;
@@ -70,7 +72,7 @@ impl Figures {
     }
 
     /// Safe HTML for each figure, or `None` for the ones that stay code.
-    fn draw_all(&mut self, found: &[Found]) -> Vec<Option<String>> {
+    fn draw_all(&mut self, found: &[Found], is_wanted: IsWanted) -> Vec<Option<String>> {
         // Formulas first, because they are quick and a diagram may use up the time.
         let mut order: Vec<usize> = (0..found.len()).collect();
         order.sort_by_key(|&index| found[index].kind == Kind::Diagram);
@@ -96,16 +98,18 @@ impl Figures {
         let cleaner = Cleaner::new();
         let mut mathml_size = 0;
         let mut html = vec![None; found.len()];
-        for (index, drawing) in wanted.into_iter().zip(drawing::draw(&orders)) {
+        for (index, drawing) in wanted.into_iter().zip(drawing::draw(&orders, is_wanted)) {
             let Some(drawing) = drawing else { continue };
             html[index] = if found[index].kind == Kind::Diagram {
                 self.add_diagram(drawing, &found[index].source)
+            } else if mathml_size + drawing.len() <= MAX_MATHML {
+                cleaner.clean(&drawing)
             } else {
-                mathml_size += drawing.len();
-                (mathml_size <= MAX_MATHML)
-                    .then(|| cleaner.clean(&drawing))
-                    .flatten()
+                None
             };
+            if found[index].kind != Kind::Diagram {
+                mathml_size += html[index].as_ref().map_or(0, String::len);
+            }
         }
         html
     }
@@ -135,20 +139,33 @@ impl Figures {
         }
     }
 
-    /// `html` must be sanitised already.
-    pub fn insert(&self, html: &str) -> String {
-        let mut parts = html.split(&self.marker);
-        let mut output = parts.next().unwrap_or_default().to_owned();
+    /// `html` must be sanitised already. Each figure appears once, and only as text: the HTML
+    /// parser may have copied its placeholder with an element around it, or into an attribute.
+    pub fn insert(&mut self, html: &str) -> String {
+        let mut output = String::with_capacity(html.len());
+        for token in tokens(html) {
+            match token {
+                Token::Text(text) => self.insert_in_text(text, &mut output),
+                Token::Start { source, .. } | Token::End { source, .. } => output.push_str(source),
+                Token::Dropped { .. } => {}
+            }
+        }
+        output
+    }
+
+    fn insert_in_text(&mut self, text: &str, output: &mut String) {
+        let mut parts = text.split(&self.marker);
+        output.push_str(parts.next().unwrap_or_default());
         for part in parts {
             let (index, after) = part.split_once(';').unwrap_or_default();
             let figure = index
                 .parse()
                 .ok()
-                .and_then(|index: usize| self.html.get(index));
-            output.push_str(figure.map_or("", String::as_str));
+                .and_then(|index: usize| self.html.get_mut(index))
+                .map(std::mem::take);
+            output.push_str(&figure.unwrap_or_default());
             output.push_str(after);
         }
-        output
     }
 
     pub fn into_diagrams(self) -> Vec<String> {

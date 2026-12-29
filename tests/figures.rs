@@ -14,7 +14,7 @@ struct Rendered {
 
 fn render_file(name: &str, text: &str) -> Rendered {
     drawing::set_program(env!("CARGO_BIN_EXE_mdreader"));
-    let page = render::document_page(Document::new(name, text));
+    let page = render::document_page(Document::new(name, text), &|| true);
     let (_, html) = page.html.split_once("<main>").expect("page has a main");
     Rendered {
         html: html.to_owned(),
