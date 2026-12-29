@@ -340,8 +340,13 @@ img {
 /* Diagrams and colored formulas are made for a white page. This turns white into the dark
    background and black into light gray, and keeps each hue. */
 @media screen and (prefers-color-scheme: dark) {
-  .diagram, math [style*="color"] {
+  .diagram, math [style*="color"]:not([style*="color"] *) {
     filter: invert(0.8824) hue-rotate(180deg);
+  }
+
+  /* The filter also turns the text in a colored box around, so it starts as on a white page. */
+  math [style*="background-color"]:not([style*="color"] *) {
+    color: #1f2328;
   }
 }
 
