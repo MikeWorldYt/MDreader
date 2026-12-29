@@ -52,6 +52,6 @@ fn shell(title: &str, body: &str) -> String {
     )
 }
 
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     clean_text(text)
 }

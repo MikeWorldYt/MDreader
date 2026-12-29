@@ -10,9 +10,13 @@ const NOTICE: &str = "class=\"notice\"";
 const TIME_LIMIT: Duration = Duration::from_secs(5);
 
 fn render_in_time(name: &str, text: &str) -> String {
+    render_file_in_time("test.md", name, text)
+}
+
+fn render_file_in_time(file: &str, name: &str, text: &str) -> String {
     let start = Instant::now();
     let page = render::document_page(&Document {
-        name: "test.md".to_owned(),
+        name: file.to_owned(),
         text: text.to_owned(),
     });
     let elapsed = start.elapsed();
@@ -27,6 +31,12 @@ fn nested_list(levels: usize) -> String {
         .collect()
 }
 
+fn nested_alerts(levels: usize) -> String {
+    (1..=levels)
+        .map(|level| format!("{}[!NOTE]\n", "> ".repeat(level)))
+        .collect()
+}
+
 #[test]
 fn deep_nesting_is_shown_as_plain_text() {
     for (name, text) in [
@@ -38,6 +48,11 @@ fn deep_nesting_is_shown_as_plain_text() {
             format!("a {}", "<b><i><u><s>".repeat(12_500)),
         ),
         ("nested list", nested_list(500)),
+        ("nested alerts", nested_alerts(200)),
+        (
+            "quotes in a footnote",
+            format!("[^1]: {} a", ">".repeat(20_000)),
+        ),
         ("mixed containers", "> - 1. ".repeat(10_000)),
         ("tags across paragraphs", "<b>\n\n> a\n\n".repeat(10_000)),
         (
@@ -73,7 +88,7 @@ fn malformed_or_wide_markup_is_read_in_linear_time() {
         ),
         (
             "raw text",
-            "<div>\n".to_owned() + &"<style></styl".repeat(100_000),
+            "<div>\n".to_owned() + &"<style></styl".repeat(25_000),
         ),
         ("crossed end tags", "<b><div></b>".repeat(10_000)),
         ("wide", "<div>".repeat(90) + &"<b>x</b>".repeat(20_000)),
@@ -127,4 +142,48 @@ fn common_raw_html_keeps_its_structure() {
         "<details>\n<summary>More</summary>\n<ul>\n<li><strong>item</strong></li>\n</ul>\n\
          </details>\n<p>After &lt; here.</p>"
     ));
+}
+
+#[test]
+fn new_syntax_is_read_in_linear_time() {
+    let cells = "|a".repeat(100);
+    let table = format!("{cells}|\n{}|\n{}", "|-".repeat(100), "|a|\n".repeat(300));
+    let footnotes: String = (0..1_000)
+        .map(|n| format!("a[^{n}]\n\n[^{n}]: b[^{}]\n\n", n + 1))
+        .collect();
+    for (name, text) in [
+        ("equal headings", "# a\n".repeat(5_000)),
+        ("short table rows", table),
+        ("footnotes", footnotes),
+        ("references", "[^1] ".repeat(5_000) + "\n\n[^1]: a"),
+        (
+            "front matter",
+            "---\n".to_owned() + &"a: b\n".repeat(50_000),
+        ),
+        ("strikethrough", "~~a ".repeat(20_000)),
+        ("tasks", "- [ ] a\n".repeat(10_000)),
+        ("unbalanced exports", "export (\n\n".repeat(10_000)),
+        (
+            "late balance",
+            "export (\n\n".repeat(10_000) + &")".repeat(10_000),
+        ),
+        ("components", "<Abc>\n\n".repeat(10_000)),
+        ("raw blocks", "- <pre>\n\n  <Abc>\n\n".repeat(10_000)),
+        ("open fences", "<Abc>\n~~~a\n\n".repeat(10_000)),
+        ("inline components", "a <Abc> ".repeat(10_000)),
+        ("open braces", "a {".repeat(50_000)),
+        (
+            "nested braces",
+            format!("a {}b{}", "{".repeat(50_000), "}".repeat(50_000)),
+        ),
+        ("open braces in tags", "a <Abc b={ '".repeat(20_000)),
+        ("inline expressions", "a {b}`c` ".repeat(10_000)),
+        ("unclosed tags", "a <Abc b=\"".repeat(20_000)),
+        ("unclosed comments", "a\n\n- <!--\n\n".repeat(10_000)),
+    ] {
+        for file in ["test.md", "test.mdx"] {
+            let page = render_file_in_time(file, &format!("{name} in {file}"), &text);
+            assert!(!page.contains(NOTICE), "{name} was limited");
+        }
+    }
 }

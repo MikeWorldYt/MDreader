@@ -153,3 +153,51 @@ fn a_document_cannot_open_the_file_picker() {
     assert_eq!(decide(url, true), Decision::OpenFile);
     assert_eq!(decide(url, false), Decision::Deny);
 }
+
+#[test]
+fn additions_to_the_allowlist_stay_narrow() {
+    let page = render_text(
+        "<input value=\"a\"><input type=\"text\"><INPUT type=checkbox>\n\n- [x] done\n\n\
+         <table><tr><td style=\"text-align:right;position:fixed;background:url(//evil)\">\
+         x</td></tr></table>\n\n\
+         <p class=\"screen notice\" id=\"kept\" style=\"text-align:right\">y</p>\n\n\
+         <a href=\"ms-settings:\">z</a> <a href=\"tel:1\">z</a> <a href=\"mailto:a@b.c\">m</a>",
+    );
+    assert_eq!(page.matches("<input").count(), 1, "{page}");
+    assert!(page.contains("disabled=\"\"") && page.contains("type=\"checkbox\""));
+    assert!(page.contains("<td style=\"text-align:right\">"), "{page}");
+    assert!(page.contains("id=\"kept\""));
+    for removed in [
+        "position",
+        "evil",
+        "screen",
+        "notice",
+        "ms-settings",
+        "tel:",
+    ] {
+        assert!(!page.contains(removed), "{removed} survived\n{page}");
+    }
+    assert_eq!(page.matches("style=").count(), 1);
+    assert!(page.contains("href=\"mailto:a@b.c\""));
+}
+
+#[test]
+fn hostile_content_stays_text_in_mdx_and_front_matter() {
+    let hostile = "</code></pre><script>alert(1)</script><img src=x onerror=alert(2)>";
+    for text in [
+        format!("---\ntitle: {hostile}\n---\n"),
+        format!("<Name>{hostile}</Name>"),
+        format!("- a\n\n  <div>{hostile}</div>"),
+        format!("export const a = `{hostile}`"),
+    ] {
+        let page = render::document_page(&Document {
+            name: "test.mdx".to_owned(),
+            text,
+        });
+        assert!(
+            !page.contains("<script") && !page.contains("<img"),
+            "{page}"
+        );
+        assert!(page.contains("alert(1)"), "{page}");
+    }
+}

@@ -1,0 +1,67 @@
+---
+title: Button
+status: stable
+---
+
+import { Button } from '../components/Button'
+import Callout from '../components/Callout'
+
+export const sizes = [
+  { name: 'small', height: 24 },
+
+  { name: 'large', height: 40 },
+]
+
+# Button
+
+A button starts an action. Use a <Kbd>Tab</Kbd> press to reach it, and see
+[Props](#props) for every option.
+
+<Callout type="warning">
+  Do not use a button to **navigate**; use a link.
+</Callout>
+
+## Usage
+
+```jsx
+import { Button } from 'ui'
+
+<Button onClick={() => save()}>Save</Button>
+```
+
+<Button
+  variant="primary"
+  onClick={() => alert('Saved')}
+>
+  Save
+</Button>
+
+{/* The table below is written by hand. */}
+
+## Props
+
+| Prop | Type | Required |
+|:-----|:-----|:--------:|
+| `variant` | `'primary' \| 'plain'` | no |
+| `onClick` | function | yes |
+
+<Tabs>
+
+<Tab title="React">
+
+Markdown between tags is **still formatted**:
+
+- [x] keyboard support
+- [ ] loading state
+
+</Tab>
+
+</Tabs>
+
+There are {sizes.length} sizes.[^1]
+
+<div className="grid" style={{ gap: 8 }}>
+  <Preview size="small" />
+</div>
+
+[^1]: Small and large.

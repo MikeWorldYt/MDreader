@@ -14,6 +14,14 @@ pub struct Document {
     pub text: String,
 }
 
+impl Document {
+    pub fn is_mdx(&self) -> bool {
+        Path::new(&self.name)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("mdx"))
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum LoadError {
     NotFound,

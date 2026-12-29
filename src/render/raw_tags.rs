@@ -1,0 +1,64 @@
+//! Shows tags such as `<style>` as text. HTML reads all that follows them as their content,
+//! so removing them later would also remove the rest of the document.
+
+use pulldown_cmark::{Event, Tag, TagEnd};
+
+use super::tags::{RAW_TEXT, Token, tokens};
+
+pub fn show<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> {
+    let mut output = Vec::new();
+    let mut html_block: Option<String> = None;
+    for event in events {
+        match event {
+            Event::Start(Tag::HtmlBlock) => html_block = Some(String::new()),
+            Event::End(TagEnd::HtmlBlock) => {
+                let html = html_block.take().unwrap_or_default();
+                push_block(&mut output, &html);
+            }
+            Event::Html(text) | Event::Text(text) if html_block.is_some() => {
+                html_block.get_or_insert_default().push_str(&text);
+            }
+            Event::InlineHtml(tag) if tokens(&tag).any(|token| is_raw_text(&token)) => {
+                output.push(Event::Text(tag));
+            }
+            event => output.push(event),
+        }
+    }
+    output
+}
+
+fn is_raw_text(token: &Token) -> bool {
+    match token {
+        Token::Start { name, .. } | Token::End { name, .. } => RAW_TEXT.contains(&name.as_str()),
+        Token::Text(_) | Token::Dropped => false,
+    }
+}
+
+fn push_block(output: &mut Vec<Event>, html: &str) {
+    let mut tokens = tokens(html);
+    let mut rest = html;
+    let mut plain = String::with_capacity(html.len());
+    while let Some(token) = tokens.next() {
+        // Longer than the tag itself for raw text elements, whose content comes with it.
+        let source = &rest[..rest.len() - tokens.rest().len()];
+        rest = tokens.rest();
+        if !is_raw_text(&token) {
+            plain.push_str(source);
+            continue;
+        }
+        let is_long = source.trim_end().contains('\n');
+        if is_long {
+            plain.push_str("<pre><code>");
+        }
+        output.push(Event::Html(std::mem::take(&mut plain).into()));
+        output.push(Event::Text(source.to_owned().into()));
+        if is_long {
+            plain.push_str("</code></pre>");
+        }
+    }
+    output.push(Event::Html(plain.into()));
+    // A tag that never ends would take the following blocks with it.
+    if !rest.is_empty() {
+        output.push(Event::Text(rest.to_owned().into()));
+    }
+}

@@ -1,10 +1,22 @@
 //! Splits HTML into text and tags in one linear pass, following the HTML tokenizer rules.
-//! Comments, script and style content are left out, because they never reach the page.
+//! Comments and the content of raw text elements are only reported, because they never
+//! reach the page.
+
+/// Elements whose content HTML reads as text up to their end tag, or up to the end.
+pub const RAW_TEXT: &[&str] = &["script", "style", "textarea", "title"];
 
 pub enum Token<'a> {
     Text(&'a str),
-    Start { name: String, source: &'a str },
-    End { name: String },
+    Start {
+        name: String,
+        source: &'a str,
+    },
+    End {
+        name: String,
+        source: &'a str,
+    },
+    /// A comment, or something HTML treats as one.
+    Dropped,
 }
 
 pub struct Tokens<'a> {
@@ -19,38 +31,44 @@ impl<'a> Iterator for Tokens<'a> {
     type Item = Token<'a>;
 
     fn next(&mut self) -> Option<Token<'a>> {
-        loop {
-            let text_end = self.rest.find('<').unwrap_or(self.rest.len());
-            if text_end > 0 {
-                return Some(Token::Text(self.take(text_end)));
+        let text_end = self.rest.find('<').unwrap_or(self.rest.len());
+        if text_end > 0 {
+            return Some(Token::Text(self.take(text_end)));
+        }
+        let after = self.rest.strip_prefix('<')?;
+        if let Some(comment) = after.strip_prefix("!--") {
+            self.rest = &comment[comment_end(comment)..];
+            Some(Token::Dropped)
+        } else if after.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            let (name, source) = self.tag(1)?;
+            if RAW_TEXT.contains(&name.as_str()) {
+                self.rest = &self.rest[raw_text_end(self.rest, &name)..];
             }
-            let after = self.rest.strip_prefix('<')?;
-            if let Some(comment) = after.strip_prefix("!--") {
-                self.rest = &comment[comment_end(comment)..];
-            } else if after.starts_with(|c: char| c.is_ascii_alphabetic()) {
-                let (name, source) = self.tag(1)?;
-                if matches!(name.as_str(), "script" | "style") {
-                    self.rest = &self.rest[raw_text_end(self.rest, &name)..];
-                }
-                return Some(Token::Start { name, source });
-            } else if after.starts_with(['!', '?']) {
-                self.skip_bogus_comment();
-            } else if let Some(closing) = after.strip_prefix('/') {
-                if closing.starts_with(|c: char| c.is_ascii_alphabetic()) {
-                    let (name, _) = self.tag(2)?;
-                    return Some(Token::End { name });
-                }
-                self.skip_bogus_comment();
-            } else {
-                self.take(1);
-                // Left as it is, it could form a new tag once its neighbours are removed.
-                return Some(Token::Text("&lt;"));
+            Some(Token::Start { name, source })
+        } else if after.starts_with(['!', '?']) {
+            self.skip_bogus_comment();
+            Some(Token::Dropped)
+        } else if let Some(closing) = after.strip_prefix('/') {
+            if closing.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                let (name, source) = self.tag(2)?;
+                return Some(Token::End { name, source });
             }
+            self.skip_bogus_comment();
+            Some(Token::Dropped)
+        } else {
+            self.take(1);
+            // Left as it is, it could form a new tag once its neighbours are removed.
+            Some(Token::Text("&lt;"))
         }
     }
 }
 
 impl<'a> Tokens<'a> {
+    /// What is not read yet. At the end, a tag that never ends, which HTML drops.
+    pub fn rest(&self) -> &'a str {
+        self.rest
+    }
+
     fn take(&mut self, length: usize) -> &'a str {
         let (taken, rest) = self.rest.split_at(length);
         self.rest = rest;

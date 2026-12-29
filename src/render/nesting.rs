@@ -2,14 +2,12 @@
 //! nesting, so a tiny hostile file could freeze the window. Every element is closed
 //! explicitly here, which keeps the depth the parser sees equal to the depth counted.
 
-use std::collections::HashSet;
-
 use super::tags::{Token, tokens};
 
 /// Far above real documents, where even ten levels are rare.
 pub const MAX_DEPTH: usize = 100;
 
-const VOID: &[&str] = &["area", "br", "col", "hr", "img", "wbr"];
+const VOID: &[&str] = &["area", "br", "col", "hr", "img", "input", "wbr"];
 const CELLS: &[&str] = &["table", "caption", "td", "th"];
 const TABLE_PARTS: &[&str] = &[
     "table", "caption", "colgroup", "thead", "tbody", "tfoot", "tr", "td", "th",
@@ -44,9 +42,10 @@ const BLOCKS: &[&str] = &[
     "ul",
 ];
 
-/// Returns `None` above `MAX_DEPTH`. Tags outside `allowed` are dropped, their content is not;
-/// this also removes every tag that would switch the HTML parser to other rules.
-pub fn balance(html: &str, allowed: &HashSet<&str>) -> Option<String> {
+/// Returns `None` above `MAX_DEPTH`. `allowed` gets the name and source of each tag. Tags it
+/// refuses are dropped, their content is not; this also removes every tag that would switch
+/// the HTML parser to other rules.
+pub fn balance(html: &str, allowed: impl Fn(&str, &str) -> bool) -> Option<String> {
     let mut output = Balanced {
         html: String::with_capacity(html.len()),
         open: Vec::new(),
@@ -54,11 +53,11 @@ pub fn balance(html: &str, allowed: &HashSet<&str>) -> Option<String> {
     for token in tokens(html) {
         match token {
             Token::Text(text) => output.html.push_str(text),
-            Token::Start { name, source } if allowed.contains(name.as_str()) => {
+            Token::Start { name, source } if allowed(&name, source) => {
                 output.start(name, source)?;
             }
-            Token::End { name } if allowed.contains(name.as_str()) => output.end(&name),
-            Token::Start { .. } | Token::End { .. } => {}
+            Token::End { name, source } if allowed(&name, source) => output.end(&name),
+            Token::Start { .. } | Token::End { .. } | Token::Dropped => {}
         }
     }
     Some(output.html)
