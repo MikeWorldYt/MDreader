@@ -183,6 +183,7 @@ fn only_the_page_itself_may_be_navigated_to() {
         "http://mdreader.localhost/?q=1",
         "http://mdreader.localhost//evil.com",
         "http://mdreader.localhost/img?p=a.svg",
+        "http://mdreader.localhost/diagram?n=0",
         "http://mdreader.localhost/note",
         "http://mdreader.localhost/note?q=a.md",
         "http://mdreader.localhost/note/?p=a.md",

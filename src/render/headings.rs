@@ -10,7 +10,7 @@ pub fn add_ids(events: &mut [Event]) {
     for index in 0..events.len() {
         match &events[index] {
             Event::Start(Tag::Heading { .. }) => current = Some((index, String::new())),
-            Event::Text(text) | Event::Code(text) => {
+            Event::Text(text) | Event::Code(text) | Event::InlineMath(text) => {
                 if let Some((_, title)) = &mut current {
                     title.push_str(text);
                 }

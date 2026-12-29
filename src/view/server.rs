@@ -73,7 +73,7 @@ impl Server {
     }
 }
 
-/// The thread that answers for one page: first the page itself, then its images.
+/// The thread that answers for one page: first the page itself, then its images and diagrams.
 struct Page {
     jobs: mpsc::Sender<Job>,
     is_wanted: Arc<AtomicBool>,
@@ -90,14 +90,19 @@ impl Page {
             .name("page".to_owned())
             .spawn(move || {
                 let is_wanted = || wanted.load(Ordering::Relaxed);
+                let mut diagrams = protocol::Diagrams::default();
                 for job in received {
                     let answer = if is_wanted() {
-                        handler(&job.uri, file.as_deref(), &is_wanted)
+                        protocol::diagram(&job.uri, &diagrams)
+                            .unwrap_or_else(|| handler(&job.uri, file.as_deref(), &is_wanted))
                     } else {
                         protocol::not_found()
                     };
                     if answer.extensions().get::<protocol::Screen>().is_some() {
                         screen.store(true, Ordering::Relaxed);
+                    }
+                    if let Some(drawn) = answer.extensions().get::<protocol::Diagrams>() {
+                        diagrams = drawn.clone();
                     }
                     (job.reply)(answer);
                 }

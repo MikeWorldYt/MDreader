@@ -13,16 +13,16 @@ pub struct Jsx<'a> {
 }
 
 impl<'a> Jsx<'a> {
-    /// `code` holds the author's code spans in order; a bracket inside them is only text.
-    pub fn scan(text: &'a str, range: Range<usize>, code: &[Range<usize>]) -> Self {
+    /// `opaque` holds code spans and formulas in order; a bracket inside them is only text.
+    pub fn scan(text: &'a str, range: Range<usize>, opaque: &[Range<usize>]) -> Self {
         let bytes = text.as_bytes();
-        let mut code = code.iter().peekable();
+        let mut opaque = opaque.iter().peekable();
         let mut starts = Vec::new();
         let mut closings = HashMap::new();
         let mut open = Vec::new();
         let mut at = range.start;
         while at < range.end {
-            if let Some(span) = code.next_if(|span| span.start <= at) {
+            if let Some(span) = opaque.next_if(|span| span.start <= at) {
                 at = at.max(span.end);
                 continue;
             }

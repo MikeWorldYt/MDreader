@@ -6,6 +6,7 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_perc
 
 pub const IMAGE: &str = "/img";
 pub const NOTE: &str = "/note";
+pub const DIAGRAM: &str = "/diagram";
 
 const PATH: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'/')
@@ -21,6 +22,15 @@ pub fn write(route: &str, relative: &str) -> String {
 pub fn read(query: Option<&str>) -> Option<String> {
     let path = percent_decode_str(query?.strip_prefix("p=")?);
     Some(path.decode_utf8().ok()?.into_owned())
+}
+
+/// The address of a drawn diagram, by its position in the page.
+pub fn write_diagram(index: usize) -> String {
+    format!("{DIAGRAM}?n={index}")
+}
+
+pub fn read_diagram(query: Option<&str>) -> Option<usize> {
+    query?.strip_prefix("n=")?.parse().ok()
 }
 
 /// Removes the escapes from an address in a document. The result is not validated.

@@ -177,6 +177,9 @@ fn new_syntax_is_read_in_linear_time() {
         ("inline expressions", "a {b}`c` ".repeat(10_000)),
         ("unclosed tags", "a <Abc b=\"".repeat(20_000)),
         ("unclosed comments", "a\n\n- <!--\n\n".repeat(10_000)),
+        ("prices", "$5 **$6** ".repeat(20_000)),
+        ("unclosed formulas", "$a{ ".repeat(20_000)),
+        ("dollar signs", "$".repeat(100_000)),
     ] {
         for file in ["test.md", "test.mdx"] {
             let page = render_file_in_time(file, &format!("{name} in {file}"), &text);

@@ -1,6 +1,8 @@
 //! Turns a file into the final HTML page: the document, or a screen explaining its absence.
 
 mod anchors;
+mod dollars;
+mod figures;
 mod footnotes;
 mod front_matter;
 mod headings;
@@ -44,9 +46,13 @@ pub fn document_page(mut document: Document) -> Page {
         document.add_notice(Notice::TooLargeToFormat);
         return page::plain_text(&document);
     }
-    let html = markdown::to_html(document.text(), document.is_mdx());
+    let (html, figures) = markdown::to_html(document.text(), document.is_mdx());
     match sanitize::clean(&html, &document) {
-        Some(content) => page::document(&document, &content),
+        Some(content) => {
+            let mut page = page::document(&document, &figures.insert(&content));
+            page.diagrams = figures.into_diagrams();
+            page
+        }
         None => {
             document.add_notice(Notice::TooDeeplyNested);
             page::plain_text(&document)
