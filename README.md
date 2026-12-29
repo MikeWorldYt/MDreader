@@ -1,13 +1,14 @@
 # MDreader
 
-A small, read-only viewer for `.md` and `.mdx` files on Windows 10. One file, one window, like Notepad: no tabs, no recent files, no restored sessions.
+A small viewer and editor for `.md` and `.mdx` files on Windows 10. One file, one window, like Notepad: no tabs, no recent files, no restored sessions.
 
 - CommonMark, tables, task lists, footnotes, GitHub alerts, front matter and local images.
 - LaTeX formulas (`$...$`, `$$...$$`, `math` blocks) and Mermaid diagrams, drawn without JavaScript. What is not supported is shown as code.
 - MDX components are shown as code and never run.
+- `Ctrl+E` switches to the plain text and back. Saving keeps the encoding and the line endings of the file, and unsaved text is never closed without asking.
 - Documents are untrusted: no scripts, and nothing is loaded from the network.
 
-Keys: `Ctrl+O` open, `F5` reload, `Ctrl+F` find, `Ctrl+P` print, `Ctrl+W` close. The theme follows Windows.
+Keys: `Ctrl+E` edit or view, `Ctrl+S` save, `Ctrl+O` open, `F5` reload, `Ctrl+F` find, `Ctrl+P` print, `Ctrl+W` close. The theme follows Windows.
 
 | Markdown | MDX |
 |---|---|
