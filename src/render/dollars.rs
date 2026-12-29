@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use pulldown_cmark::{Event, LinkType, Parser, Tag, TagEnd};
 
+use super::formula_text::{Dollars, is_formula};
 use super::markdown::OPTIONS;
 
 /// Currency signs the parser treats like a dollar in every way except for formulas.
@@ -43,9 +44,6 @@ pub fn mark(text: &str) -> Option<Marked> {
         stand_in,
     })
 }
-
-/// One or two adjacent dollar signs, or a longer run, which never marks a formula.
-type Dollars = Range<usize>;
 
 /// The unescaped dollar signs in the text of each paragraph, heading or table cell.
 fn paragraphs(text: &str) -> Vec<Vec<Dollars>> {
@@ -98,68 +96,34 @@ fn find_dollars(text: &str, range: Range<usize>, found: &mut Vec<Dollars>) {
 
 /// Pairs the dollar signs like the parser, but only where they can mark a formula.
 fn plain_dollars(text: &str, paragraph: &[Dollars]) -> Vec<usize> {
+    // Found once for all, so that many unpaired signs do not take quadratic time.
+    let mut next_double = vec![None; paragraph.len()];
+    for index in (1..paragraph.len()).rev() {
+        next_double[index - 1] = if paragraph[index].len() == 2 {
+            Some(index)
+        } else {
+            next_double[index]
+        };
+    }
     let mut plain = Vec::new();
     let mut index = 0;
     while let Some(open) = paragraph.get(index) {
-        let close = paragraph.get(index + 1);
-        if close.is_some_and(|close| is_formula(text, open, close)) {
-            index += 2;
+        let close = if open.len() == 2 {
+            next_double[index]
+        } else {
+            Some(index + 1).filter(|&next| next < paragraph.len())
+        };
+        let formula_end = close.filter(|&close| {
+            is_formula(text, open, &paragraph[index + 1..close], &paragraph[close])
+        });
+        if let Some(end) = formula_end {
+            index = end + 1;
         } else {
             plain.extend(open.clone());
             index += 1;
         }
     }
     plain
-}
-
-fn is_formula(text: &str, open: &Dollars, close: &Dollars) -> bool {
-    let content = &text[open.end..close.start];
-    // Never valid in LaTeX, but common between two dollar signs in code.
-    if !is_balanced(content, "{", "}") {
-        return false;
-    }
-    if open.len() == 2 && close.len() == 2 {
-        return !content.trim().is_empty();
-    }
-    let (before, after) = (&text[..open.start], &text[close.end..]);
-    open.len() == 1
-        && close.len() == 1
-        && content.trim() == content
-        // US$5, $5/$10 and $HOME:$PATH, but also the $n$th element.
-        && !before.ends_with(|c: char| c.is_ascii_alphanumeric())
-        && (!after.starts_with(|c: char| c.is_ascii_alphanumeric()) || after.starts_with("th"))
-        && !is_price(content)
-}
-
-/// An amount and prose, as in "$5 now or 10$" and "$5 (or 6$)".
-fn is_price(content: &str) -> bool {
-    let after = content.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | ','));
-    let word = after.trim_start();
-    after.len() < content.len()
-        && word.len() < after.len()
-        && (word.chars().take_while(char::is_ascii_alphabetic).count() >= 2
-            || !is_balanced(content, "([", ")]"))
-}
-
-/// Whether each bracket has its pair, whatever the kind: `(0, 1]` is a valid interval.
-fn is_balanced(content: &str, open: &str, close: &str) -> bool {
-    let mut depth = 0_usize;
-    let mut is_escaped = false;
-    for c in content.chars() {
-        if is_escaped {
-            is_escaped = false;
-        } else if c == '\\' {
-            is_escaped = true;
-        } else if open.contains(c) {
-            depth += 1;
-        } else if close.contains(c) {
-            let Some(left) = depth.checked_sub(1) else {
-                return false;
-            };
-            depth = left;
-        }
-    }
-    depth == 0
 }
 
 #[cfg(test)]
@@ -193,6 +157,17 @@ mod tests {
             "| $5 | 6$ |\n|---|---|\n| $5 | 6$ |",
             "$5\n\n6$",
             "- $5\n- 6$",
+            "Revenue ($) and cost ($)",
+            "[$] or [$], \"$\" or \"$\"",
+            "${HOME}/${USER}",
+            "$(pwd)/$(id)",
+            "$_GET/$_POST",
+            "$20/month (or 200$/year)",
+            "$20/month or 200$",
+            "$5M/10M$ $5k-10k$",
+            "$5M now or 10M$",
+            "$$ or $5, not $$",
+            "$n$ths",
         ] {
             assert_eq!(marked(text), text.replace('$', "S"));
         }
@@ -206,6 +181,9 @@ mod tests {
             "$\\{a\\}$ $\\frac{a}{b}$",
             "$a_1 b_1$ *a $x$ b*",
             "$$\na\n$$",
+            "$x$s $1$st $2$nd $3$rd, $f$(x)",
+            "$1/2$ $5/10$ $M/N$ $a/b (c + d)$",
+            "$$x \\text{ if $a$ or $b$}$$ $$y$$",
             "\\$5 or $x$ or \\$6",
             "`$5` `6$`",
             "```\n$5\n```",

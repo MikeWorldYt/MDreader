@@ -4,6 +4,7 @@ mod anchors;
 mod dollars;
 mod figures;
 mod footnotes;
+mod formula_text;
 mod front_matter;
 mod headings;
 mod images;

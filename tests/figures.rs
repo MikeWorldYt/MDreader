@@ -144,8 +144,88 @@ fn common_diagrams_become_images() {
 
 #[test]
 fn diagrams_that_would_lose_text_stay_code() {
-    let page = render_text("```mermaid\nkanban\n  Todo\n    [Task A]\n```\n");
-    assert!(page.diagrams.is_empty() && page.html.contains("<pre><code>kanban\n"));
+    for source in [
+        "kanban\n  Todo\n    [Task A]",
+        "flowchart LR\nA[Unclosed --> B",
+        "flowchart LR\nA[\"First\nsecond\"] --> B",
+        "---\ntitle: My title\n---\nflowchart LR\nA --> B",
+        "classDiagram\nclass Duck\nnote for Duck \"can fly\"",
+        "stateDiagram-v2\n[*] --> A\nnote right of A\n  Some text\nend note",
+        "flowchart LR\nA[\"`**bold** text`\"] --> B",
+        "flowchart LR\nA[\"#nope;\"] --> B",
+        "gantt\nexcludes weekends\nsection S\nTask :a1, 2024-01-01, 3d",
+    ] {
+        let page = render_text(&format!("```mermaid\n{source}\n```\n"));
+        assert!(page.diagrams.is_empty(), "{source}");
+        assert!(page.html.contains("<pre><code>"), "{source}");
+    }
+}
+
+#[test]
+fn quotes_and_escapes_in_labels_are_drawn() {
+    for (source, labels) in [
+        ("A[Don't] --> B[Can't]", ["Don't", "Can't"]),
+        ("A[\"It's\"] --> B[\"'both'\"]", ["It's", "'both'"]),
+        (
+            "A[\"say #quot;hi#quot;\"] --> B[\"#35;1 #lt;b#gt;\"]",
+            ["say &quot;hi&quot;", "#1 &lt;b&gt;"],
+        ),
+    ] {
+        let page = render_text(&format!("```mermaid\nflowchart LR\n{source}\n```\n"));
+        let svg = page.diagrams.first().expect("a diagram");
+        for label in labels {
+            assert!(svg.contains(&format!(">{label}<")), "{label}\n{svg}");
+        }
+        assert_eq!(svg.matches("data-edge-id=").count().min(1), 1, "{svg}");
+    }
+}
+
+#[test]
+fn text_with_dollar_signs_keeps_every_character() {
+    for text in [
+        "Revenue ($) and cost ($)",
+        "${HOME}/${USER}",
+        "$(pwd)/$(id)",
+        "$_GET/$_POST",
+        "$20/month (or 200$/year)",
+        "$5M/10M$",
+    ] {
+        let page = render_text(text);
+        assert!(
+            page.html.contains(&format!("<p>{text}</p>")),
+            "{}",
+            page.html
+        );
+    }
+}
+
+#[test]
+fn formulas_may_be_inside_the_text_of_a_formula() {
+    let page = render_text("$$x \\text{ if $a$ or } b$$ and all $x$s\n");
+    let expected = "<mtext> if </mtext><mi>a</mi><mtext> or </mtext>";
+    let html = page.html.replace('\u{a0}', " ").replace("&nbsp;", " ");
+    assert!(html.contains(expected), "{html}");
+    assert!(html.contains("</math>s</p>"), "{html}");
+}
+
+#[test]
+fn formulas_and_diagrams_work_in_every_container() {
+    let text = "> $a$\n>\n> $$\n> b\n> $$\n>\n> ```mermaid\n> pie\n> \"P\" : 1\n> ```\n\n\
+                1. $c$\n\n   ```math\n   d\n   ```\n   - $$e$$\n\n\
+                | f |\n|---|\n| $\\|g\\|$ |\n\n\
+                Note[^1].\n\n[^1]: $h$ and\n\n    ```mermaid\n    pie\n    \"Q\" : 1\n    ```\n";
+    let unix = render_text(text);
+    let windows = render_text(&text.replace('\n', "\r\n"));
+    for page in [&unix, &windows] {
+        for name in ["a", "b", "c", "d", "e", "g", "h"] {
+            let expected = format!("<mi>{name}</mi>");
+            assert!(page.html.contains(&expected), "{name}\n{}", page.html);
+        }
+        assert_eq!(page.html.matches("<math").count(), 7, "{}", page.html);
+        assert_eq!(page.diagrams.len(), 2);
+        assert!(!page.html.contains("<code"), "{}", page.html);
+    }
+    assert_eq!(unix.html, windows.html);
 }
 
 #[test]
